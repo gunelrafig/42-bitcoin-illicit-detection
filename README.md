@@ -67,3 +67,20 @@ the remaining project dependencies.
 
 Data is downloaded to `data/elliptic/` on first use.
 Keep datasets, credentials and generated checkpoints out of Git.
+
+## Team responsibilities
+
+- Gunel — GCN and MLP baseline; shared data pipeline;
+  reproducibility setup, including seeds, environment and
+  `make reproduce`.
+- Xeyransa — GraphSAGE; Logistic Regression and Random Forest;
+  edge-shuffle ablation.
+- Jale — GAT; feature ablation across all models;
+  calibration using Brier score and ECE.
+- Nazrin — hybrid model; regime-shift and periodic retraining
+  study; Precision@100 and per-time-step evaluation.
+- All members — validation-based tuning of their own models,
+  report, slides and mutual code review.
+
+The shared pipeline already provides `shuffle_edges()`.
+Xeyransa will use it for the graph ablation experiments.
