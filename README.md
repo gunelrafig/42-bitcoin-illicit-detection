@@ -84,3 +84,29 @@ Keep datasets, credentials and generated checkpoints out of Git.
 
 The shared pipeline already provides `shuffle_edges()`.
 Xeyransa will use it for the graph ablation experiments.
+
+## Initial GPU checks
+
+Both models completed short training runs on an Academy
+A100 MIG 2g.20gb allocation using local features and seed 42.
+
+| Model | Epochs | Best validation illicit F1 | Peak allocated GiB |
+|---|---:|---:|---:|
+| MLP | 10 | 0.4696 | 0.168 |
+| GCN | 10 | 0.4048 | 0.258 |
+
+These are initial checks, before hyperparameter selection and
+multi-seed experiments. Test metrics have not been computed.
+
+The GCN run resumed from epoch 5 and completed epochs 6–10.
+CPU checks also confirmed identical histories and weights
+between uninterrupted and resumed training.
+
+PyTorch allocated-memory measurements exclude some GPU overhead.
+
+Training verification:
+
+    python -m scripts.check_training
+
+Checkpoint files contain Python and NumPy random states.
+Only resume checkpoints from trusted sources.
