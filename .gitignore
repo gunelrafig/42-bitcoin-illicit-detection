@@ -19,3 +19,4 @@ wandb/
 mlruns/
 .DS_Store
 Thumbs.db
+logs/
