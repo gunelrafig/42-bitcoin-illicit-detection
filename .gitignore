@@ -20,3 +20,6 @@ mlruns/
 .DS_Store
 Thumbs.db
 logs/
+
+# Local experiment outputs
+/runs/
