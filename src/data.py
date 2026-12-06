@@ -7,6 +7,7 @@ import pandas as pd
 import torch
 from torch_geometric.data import Data
 from torch_geometric.datasets import EllipticBitcoinDataset
+from torch_geometric.utils import to_undirected
 
 
 PERIODS = {
@@ -16,6 +17,11 @@ PERIODS = {
 }
 
 LABELS = {"2": 0, "1": 1, "unknown": -1}
+EDGE_MODES = {
+    "real": "original edges, made undirected",
+    "shuffled": "destinations shuffled within each time step, then made undirected",
+    "none": "no edges",
+}
 
 
 def load_graphs(root="data/elliptic", feature_set="local", splits=None):
@@ -173,3 +179,19 @@ def shuffle_edges(graph, seed):
 
     shuffled.validate(raise_on_error=True)
     return shuffled
+
+
+def prepare_edges(graph, mode, seed):
+    """Return a validated graph with the requested undirected edge mode."""
+    if mode not in EDGE_MODES:
+        raise ValueError(f"mode must be one of {tuple(EDGE_MODES)}")
+    if mode == "none":
+        result = graph.clone()
+        result.edge_index = torch.empty((2, 0), dtype=torch.long, device=graph.edge_index.device)
+    else:
+        result = shuffle_edges(graph, seed) if mode == "shuffled" else graph.clone()
+        result.edge_index = to_undirected(
+            result.edge_index, num_nodes=result.num_nodes
+        )
+    result.validate(raise_on_error=True)
+    return result

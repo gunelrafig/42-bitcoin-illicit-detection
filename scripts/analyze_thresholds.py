@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
 
-from src.data import load_graphs
+from src.data import EDGE_MODES, load_graphs, prepare_edges
 from src.models import SAGE
 from src.reproducibility import set_seed
 
@@ -22,7 +22,7 @@ EXPECTED_CONFIG = {
     "learning_rate": 0.001,
     "optimizer": "Adam",
     "edge_mode": "real",
-    "edges": "original directed edges",
+    "edges": EDGE_MODES["real"],
     "split": "train:1-29;validation:30-34;test:35-49",
 }
 
@@ -126,7 +126,8 @@ def main():
         root=data_root,
         feature_set=config["features"],
         splits=("validation",),
-    )["validation"].to(device)
+    )["validation"]
+    validation = prepare_edges(validation, config["edge_mode"], int(config["seed"])).to(device)
 
     model = SAGE(
         in_channels=validation.num_node_features,

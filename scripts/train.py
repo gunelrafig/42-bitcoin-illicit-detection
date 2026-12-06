@@ -5,33 +5,14 @@ import json
 from pathlib import Path
 
 import torch
-from sklearn.metrics import confusion_matrix, precision_score, recall_score
-
-from src.data import load_graphs, shuffle_edges
+from src.data import EDGE_MODES, load_graphs, prepare_edges
+from src.metrics import per_step_metrics, select_threshold, summarize, write_per_step_csv
 from src.models import MLP, GCN, SAGE
 from src.reproducibility import DEFAULT_SEEDS, set_seed
 from src.training import fit
 
 
 MODELS = {"mlp": MLP, "gcn": GCN, "sage": SAGE}
-EDGE_DESCRIPTIONS = {
-    "real": "original directed edges",
-    "shuffled": "destinations shuffled within each time step",
-    "none": "no edges",
-}
-
-
-def prepare_edges(graph, mode, seed):
-    """Return a graph with requested edges; shuffle while still on CPU."""
-    if mode == "real":
-        return graph
-    if mode == "shuffled":
-        return shuffle_edges(graph, seed)
-    graph = graph.clone()
-    graph.edge_index = torch.empty((2, 0), dtype=torch.long)
-    return graph
-
-
 def training_class_weights(graph, device):
     """Compute inverse-frequency weights from labeled training nodes only."""
     labels = graph.y[graph.labeled_mask]
@@ -45,31 +26,11 @@ def training_class_weights(graph, device):
     return counts, weights.to(device)
 
 
-@torch.no_grad()
-def validation_classification_metrics(model, graph):
-    """Calculate threshold-0.50 metrics on labeled validation nodes."""
-    mask = graph.labeled_mask
-    logits = model(graph.x, graph.edge_index)[mask]
-    targets = graph.y[mask].cpu().numpy()
-    predictions = logits.argmax(dim=1).cpu().numpy()
-    return {
-        "precision": float(precision_score(
-            targets, predictions, pos_label=1, zero_division=0
-        )),
-        "recall": float(recall_score(
-            targets, predictions, pos_label=1, zero_division=0
-        )),
-        "confusion_matrix": confusion_matrix(
-            targets, predictions, labels=[0, 1]
-        ).tolist(),
-    }
-
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", choices=list(MODELS), required=True)
     parser.add_argument("--features", choices=["local", "all"], default="local")
-    parser.add_argument("--edges", choices=list(EDGE_DESCRIPTIONS), default="real")
+    parser.add_argument("--edges", choices=list(EDGE_MODES), default="real")
     parser.add_argument("--seed", type=int, choices=DEFAULT_SEEDS, default=42)
     parser.add_argument("--hidden", type=int, default=64)
     parser.add_argument("--dropout", type=float, default=0.3)
@@ -80,7 +41,7 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
-    parser.add_argument("--class-weights", action="store_true")
+    parser.add_argument("--class-weights", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
 
     if args.hidden < 1 or not 0 <= args.dropout < 1 or args.lr <= 0:
@@ -143,7 +104,7 @@ def main():
         "data_root": str(Path(args.root).resolve()),
         "split": "train:1-29;validation:30-34;test:35-49",
         "preprocessing": "original dataset features",
-        "edges": EDGE_DESCRIPTIONS[args.edges],
+        "edges": EDGE_MODES[args.edges],
         "edge_mode": args.edges,
         "class_weighting": args.class_weights,
         "class_counts": (
@@ -182,12 +143,28 @@ def main():
     )
     result["best_epoch_train_loss"] = best_epoch_record["train_loss"]
     result["epochs_completed"] = len(result["history"])
-    result.update(validation_classification_metrics(model, validation))
+    with torch.no_grad():
+        validation_mask = validation.labeled_mask
+        validation_y = validation.y[validation_mask].cpu().numpy()
+        validation_scores = torch.softmax(
+            model(validation.x, validation.edge_index)[validation_mask], dim=1
+        )[:, 1].cpu().numpy()
+        threshold = select_threshold(validation_y, validation_scores)
+        result["validation"] = summarize(validation_y, validation_scores, threshold)
+        result["threshold"] = float(threshold)
+        write_per_step_csv(
+            per_step_metrics(
+                validation_y, validation_scores,
+                validation.time_step[validation_mask].cpu().numpy(), threshold,
+            ),
+            output / "per_timestep.csv", "validation",
+        )
     if class_counts is not None:
         result["training_class_counts"] = config["class_counts"]
         result["class_weights"] = config["class_weights"]
 
     result["config"] = config
+    (output / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     result["parameter_count"] = sum(
         parameter.numel() for parameter in model.parameters()
     )
@@ -212,9 +189,8 @@ def main():
     )
     print(
         f"Best epoch: {result['best_epoch']} | "
-        f"precision={result['precision']:.4f} | "
-        f"recall={result['recall']:.4f} | "
-        f"confusion_matrix={result['confusion_matrix']} | "
+        f"precision={result['validation']['illicit_precision']:.4f} | "
+        f"recall={result['validation']['illicit_recall']:.4f} | "
         f"early_stopping={result['early_stopping_occurred']}",
         flush=True,
     )

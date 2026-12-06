@@ -21,5 +21,8 @@ mlruns/
 Thumbs.db
 logs/
 
-# Local experiment outputs
-/runs/
+# Run outputs: commit config.json, metrics.json and per_timestep.csv only.
+runs/**/*.pt
+runs/**/*.joblib
+runs/**/*.tmp
+runs/**/*.log

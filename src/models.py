@@ -54,8 +54,10 @@ class SAGE(nn.Module):
         self.output_layer = SAGEConv(hidden_channels, 2)
         self.dropout = dropout
 
-    def forward(self, x, edge_index):
+    def forward(self, x, edge_index, return_emb=False):
         x = self.input_layer(x, edge_index)
         x = F.relu(x)
+        if return_emb:
+            return x
         x = F.dropout(x, p=self.dropout, training=self.training)
         return self.output_layer(x, edge_index)
