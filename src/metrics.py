@@ -79,7 +79,7 @@ def precision_at_k(y_true, scores, k):
     y_true, scores = _check_inputs(y_true, scores)
     if k is None or k >= y_true.size:
         k = y_true.size
-    if k <1:
+    if k < 1:
         raise ValueError("k must be a positive integer")
     order = np.argsort(-scores, kind="stable")
     top = order[:k]
