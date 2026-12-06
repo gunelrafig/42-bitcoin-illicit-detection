@@ -193,3 +193,35 @@ def fit(
         "best_validation_illicit_f1": state["best_score"][0],
         "best_validation_loss": -state["best_score"][1],
     }
+
+@torch.no_grad()
+def predict_labelled(model, graph) -> tuple:
+    """Return labelled-node targets, illicit probabilities and time steps.
+
+    Arrays follow the original node order. Unknown nodes remain available
+    for message passing but are excluded from the returned predictions.
+    """
+    mask = graph.labeled_mask
+    if not mask.any().item():
+        raise ValueError("The graph has no labelled nodes")
+
+    model.eval()
+    logits = model(graph.x, graph.edge_index)[mask]
+
+    if logits.shape != (int(mask.sum().item()), 2):
+        raise ValueError("Expected two logits per labelled node")
+    if not torch.isfinite(logits).all().item():
+        raise FloatingPointError("Prediction logits are not finite")
+
+    targets = graph.y[mask]
+    if not ((targets == 0) | (targets == 1)).all().item():
+        raise ValueError("Labelled targets must be 0 or 1")
+
+    scores = torch.softmax(logits, dim=1)[:, 1]
+    time_steps = graph.time_step[mask]
+
+    return (
+        targets.cpu().numpy(),
+        scores.cpu().numpy(),
+        time_steps.cpu().numpy(),
+    )
