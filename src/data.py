@@ -153,3 +153,30 @@ def shuffle_edges(graph, seed):
 
     shuffled.validate(raise_on_error=True)
     return shuffled
+
+
+def prepare_edges(graph, mode, seed):
+    """Return a CPU graph with real, shuffled or absent neighbour edges.
+
+    Shuffle directed edges before converting them to undirected edges.
+    The input graph is never modified.
+    """
+    from torch_geometric.utils import to_undirected
+
+    if mode not in {"real", "shuffled", "none"}:
+        raise ValueError("mode must be 'real', 'shuffled' or 'none'")
+    if graph.edge_index.device.type != "cpu":
+        raise ValueError("Prepare edges on CPU before moving the graph to GPU")
+
+    prepared = shuffle_edges(graph, seed) if mode == "shuffled" else graph.clone()
+
+    if mode == "none":
+        prepared.edge_index = graph.edge_index.new_empty((2, 0))
+    else:
+        prepared.edge_index = to_undirected(
+            prepared.edge_index,
+            num_nodes=prepared.num_nodes,
+        )
+
+    prepared.validate(raise_on_error=True)
+    return prepared
