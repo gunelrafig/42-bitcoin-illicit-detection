@@ -74,7 +74,12 @@ def select_threshold(y_true, scores, grid=THRESHOLD_GRID):
 def precision_at_k(y_true, scores, k):
     """Share of true illicit nodes among the k highest-scored nodes.
 
-    Models an analyst who can review only k transactions.
+    Models an analyst who can review only k transactions. If k is larger than
+    the number of nodes, all nodes are used.
+
+    Ties: nodes with equal scores keep their input order (stable sort). When
+    many scores tie at the cut-off (e.g. Random Forest giving 1.0 to many
+    nodes), which tied nodes enter the top k depends only on that order.
     """
     y_true, scores = _check_inputs(y_true, scores)
     if k is None or k >= y_true.size:
@@ -128,7 +133,11 @@ def summarize(y_true, scores, threshold, ks=DEFAULT_KS):
 
 
 def per_step_metrics(y_true, scores, time_steps, threshold, k=PER_STEP_K):
-    """One row per time step: counts, illicit F1 and Precision@k."""
+    """One row per time step: counts, illicit F1 and Precision@k.
+
+    illicit_f1 is None for a step with no illicit nodes: F1 is undefined
+    there (like pr_auc in summarize), not a failure.
+    """
     y_true, scores = _check_inputs(y_true, scores)
     time_steps = np.asarray(time_steps).ravel()
     if time_steps.shape != y_true.shape:
@@ -142,21 +151,38 @@ def per_step_metrics(y_true, scores, time_steps, threshold, k=PER_STEP_K):
             "step": int(step),
             "n_labelled": int(step_y.size),
             "n_illicit": int(step_y.sum()),
-            "illicit_f1": threshold_metrics(step_y, step_scores, threshold)[
-                "illicit_f1"
-            ],
+            "illicit_f1": (
+                threshold_metrics(step_y, step_scores, threshold)["illicit_f1"]
+                if step_y.any() else None
+            ),
             f"precision_at_{k}": precision_at_k(step_y, step_scores, k),
         })
     return rows
 
 
+SPLIT_ORDER = {"train": 0, "validation": 1, "test": 2}
+
+
 def write_per_step_csv(rows, path, split):
-    """Append split name and write per-step rows to CSV."""
+    """Write the per-step rows of one split to CSV.
+
+    Rows of the same split already in the file are replaced, so re-running
+    into the same output folder never duplicates them. Rows of other splits
+    are kept. None is written as an empty cell.
+    """
+    if not rows:
+        raise ValueError("No per-step rows to write")
     path = Path(path)
-    rows = [{"split": split, **row} for row in rows]
-    write_header = not path.exists()
-    with path.open("a", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
-        if write_header:
-            writer.writeheader()
-        writer.writerows(rows)
+    new_rows = [{"split": split, **row} for row in rows]
+    kept = []
+    if path.exists():
+        with path.open(newline="", encoding="utf-8") as stream:
+            kept = [row for row in csv.DictReader(stream) if row["split"] != split]
+    all_rows = sorted(
+        kept + new_rows,
+        key=lambda row: (SPLIT_ORDER.get(row["split"], len(SPLIT_ORDER)), int(row["step"])),
+    )
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(new_rows[0]))
+        writer.writeheader()
+        writer.writerows(all_rows)
