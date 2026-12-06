@@ -2,7 +2,7 @@
 
 import torch
 
-from src.data import PERIODS, load_graphs, shuffle_edges
+from src.data import N_LOCAL_FEATURES, PERIODS, load_graphs, shuffle_edges
 from src.reproducibility import DEFAULT_SEEDS, set_seed
 
 
@@ -22,9 +22,9 @@ def main():
         graph = local[name]
         all_features = full[name]
 
-        assert graph.x.shape == (graph.num_nodes, 93)
+        assert graph.x.shape == (graph.num_nodes, N_LOCAL_FEATURES)
         assert all_features.x.shape == (graph.num_nodes, 165)
-        assert torch.equal(graph.x, all_features.x[:, :93])
+        assert torch.equal(graph.x, all_features.x[:, :N_LOCAL_FEATURES])
 
         for field in (
             "tx_id", "time_step", "edge_index", "y", "labeled_mask"

@@ -17,6 +17,8 @@ PERIODS = {
 
 LABELS = {"2": 0, "1": 1, "unknown": -1}
 
+N_LOCAL_FEATURES = 93
+
 
 def load_graphs(root="data/elliptic", feature_set="local"):
     """Return train, validation and test graphs.
@@ -70,7 +72,7 @@ def load_graphs(root="data/elliptic", feature_set="local"):
     if not np.isfinite(all_features).all():
         raise ValueError("Features contain NaN or infinity")
 
-    width = 93 if feature_set == "local" else 165
+    width = N_LOCAL_FEATURES if feature_set == "local" else 165
     x = all_features[:, :width].copy()
 
     # Convert transaction IDs into row indices.
