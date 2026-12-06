@@ -93,7 +93,7 @@ def main():
         "n_estimators": args.n_estimators,
         "max_depth": args.max_depth,
         "class_weight": args.class_weight,
-        "data_root": str(Path(args.root).resolve()),
+        "data_root": args.root,
         "split": "train:1-29;validation:30-34;test:35-49",
         "preprocessing": "StandardScaler fitted on train" if args.model == "lr" else "original dataset features",
         "edges": "not used",

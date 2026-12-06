@@ -1,4 +1,4 @@
-"""Train MLP or GCN using temporal training and validation graphs."""
+"""Train MLP, GCN or GraphSAGE on the temporal graphs."""
 
 import argparse
 import json
@@ -13,6 +13,8 @@ from src.training import fit
 
 
 MODELS = {"mlp": MLP, "gcn": GCN, "sage": SAGE}
+
+
 def training_class_weights(graph, device):
     """Compute inverse-frequency weights from labeled training nodes only."""
     labels = graph.y[graph.labeled_mask]

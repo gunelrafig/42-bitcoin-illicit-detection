@@ -1,15 +1,21 @@
-"""Tune an inference threshold for a saved GraphSAGE checkpoint on validation."""
+"""Threshold analysis for a saved GraphSAGE checkpoint on validation (development only).
+
+Uses the same grid and rule as the reported runs (src.metrics.select_threshold),
+so the best threshold here is the one scripts/train.py picks for the same model.
+"""
 
 import argparse
 import csv
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 import torch
-from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
+from sklearn.metrics import confusion_matrix
 
 from src.data import EDGE_MODES, load_graphs, prepare_edges
+from src.metrics import THRESHOLD_GRID, select_threshold, threshold_metrics
 from src.models import SAGE
 from src.reproducibility import set_seed
 
@@ -28,36 +34,24 @@ EXPECTED_CONFIG = {
 
 
 def score_thresholds(targets, probabilities):
-    """Calculate illicit-class metrics for thresholds 0.10 through 0.90."""
+    """Score every threshold of the shared grid; pick the best with select_threshold."""
     rows = []
-    for hundredths in range(10, 91):
-        threshold = hundredths / 100
+    for value in THRESHOLD_GRID:
+        threshold = float(value)
+        scores = threshold_metrics(targets, probabilities, threshold)
         predictions = (probabilities >= threshold).astype(np.int64)
-        matrix = confusion_matrix(targets, predictions, labels=[0, 1])
         rows.append({
             "threshold": threshold,
-            "illicit_f1": float(f1_score(
-                targets, predictions, pos_label=1, zero_division=0
-            )),
-            "precision": float(precision_score(
-                targets, predictions, pos_label=1, zero_division=0
-            )),
-            "recall": float(recall_score(
-                targets, predictions, pos_label=1, zero_division=0
-            )),
-            "confusion_matrix": matrix.tolist(),
+            "illicit_f1": scores["illicit_f1"],
+            "precision": scores["illicit_precision"],
+            "recall": scores["illicit_recall"],
+            "confusion_matrix": confusion_matrix(
+                targets, predictions, labels=[0, 1]
+            ).tolist(),
         })
 
-    # Prefer the threshold closest to 0.50 when F1 ties, then higher precision.
-    best = min(
-        rows,
-        key=lambda row: (
-            -row["illicit_f1"],
-            abs(row["threshold"] - 0.50),
-            -row["precision"],
-            row["threshold"],
-        ),
-    )
+    best_threshold = select_threshold(targets, probabilities)
+    best = next(row for row in rows if row["threshold"] == best_threshold)
     baseline = next(row for row in rows if row["threshold"] == 0.50)
     return rows, best, baseline
 
@@ -122,6 +116,13 @@ def main():
 
     set_seed(int(config["seed"]))
     data_root = args.root or config["data_root"]
+    if Path(data_root).is_absolute():
+        try:
+            data_root = os.path.relpath(data_root, Path.cwd())
+        except ValueError:
+            pass
+    summary_checkpoint_config = dict(config)
+    summary_checkpoint_config["data_root"] = str(data_root)
     validation = load_graphs(
         root=data_root,
         feature_set=config["features"],
@@ -147,20 +148,23 @@ def main():
     rows, best, baseline = score_thresholds(targets, positive_probabilities)
     gain = best["illicit_f1"] - baseline["illicit_f1"]
     summary = {
-        "checkpoint": str(checkpoint_path.resolve()),
-        "data_root": str(Path(data_root).resolve()),
+        "checkpoint": str(checkpoint_path),
+        "data_root": str(data_root),
         "model_config": {
             **EXPECTED_CONFIG,
             "dropout": dropout,
         },
-        "checkpoint_config": config,
+        "checkpoint_config": summary_checkpoint_config,
         "class_weighting": config.get("class_weighting", False),
         "class_weights": config.get("class_weights"),
         "evaluated_split": "validation (time steps 30-34) only",
         "labeled_validation_nodes": int(mask.sum().item()),
         "threshold_rule": "predict illicit (1) when softmax probability >= threshold",
-        "threshold_grid": {"start": 0.10, "stop": 0.90, "step": 0.01},
-        "tie_breaking": "highest F1; then closest to 0.50; then higher precision",
+        "threshold_grid": {"start": 0.01, "stop": 0.99, "step": 0.01},
+        "tie_breaking": (
+            "src.metrics.select_threshold: highest F1; then closest "
+            "to 0.50; then higher precision; then lower threshold"
+        ),
         "best": best,
         "threshold_0_50": baseline,
         "absolute_f1_gain_over_0_50": gain,
