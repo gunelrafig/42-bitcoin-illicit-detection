@@ -22,9 +22,9 @@ def main():
         graph = local[name]
         all_features = full[name]
 
-        assert graph.x.shape == (graph.num_nodes, 94)
+        assert graph.x.shape == (graph.num_nodes, 93)
         assert all_features.x.shape == (graph.num_nodes, 165)
-        assert torch.equal(graph.x, all_features.x[:, :94])
+        assert torch.equal(graph.x, all_features.x[:, :93])
 
         for field in (
             "tx_id", "time_step", "edge_index", "y", "labeled_mask"

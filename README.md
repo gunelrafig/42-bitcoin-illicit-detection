@@ -20,8 +20,8 @@ shuffled_train = shuffle_edges(train_graph, seed=DEFAULT_SEEDS[0])
 
 ```
 
-Use `feature_set="local"` for 94 local features or `"all"` for
-all 165 features, including 71 neighborhood aggregates.
+Use `feature_set="local"` for 93 local features or `"all"` for
+all 165 features, including 72 neighborhood aggregates.
 
 ### Temporal protocol
 
