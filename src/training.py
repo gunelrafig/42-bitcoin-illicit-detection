@@ -1,4 +1,4 @@
-"""Shared training and evaluation steps for MLP and GCN."""
+"""Shared training and evaluation steps for MLP, GCN and GraphSAGE."""
 
 import torch
 import torch.nn.functional as F
@@ -192,7 +192,9 @@ def fit(
         "best_epoch": state["best_epoch"],
         "best_validation_illicit_f1": state["best_score"][0],
         "best_validation_loss": -state["best_score"][1],
+        "early_stopping_occurred": state["stale_epochs"] >= patience,
     }
+
 
 @torch.no_grad()
 def predict_labelled(model, graph) -> tuple:

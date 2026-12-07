@@ -7,6 +7,7 @@ import pandas as pd
 import torch
 from torch_geometric.data import Data
 from torch_geometric.datasets import EllipticBitcoinDataset
+from torch_geometric.utils import to_undirected
 
 
 PERIODS = {
@@ -16,12 +17,17 @@ PERIODS = {
 }
 
 LABELS = {"2": 0, "1": 1, "unknown": -1}
-
 N_LOCAL_FEATURES = 93
 
+EDGE_MODES = {
+    "real": "original edges, made undirected",
+    "shuffled": "destinations shuffled within each time step, then made undirected",
+    "none": "no edges",
+}
 
-def load_graphs(root="data/elliptic", feature_set="local"):
-    """Return train, validation and test graphs.
+
+def load_graphs(root="data/elliptic", feature_set="local", splits=None):
+    """Return requested temporal graphs (all splits by default).
 
     feature_set is "local" (93 features) or "all" (165 features).
     Labels are 0=licit, 1=illicit and -1=unknown.
@@ -29,6 +35,15 @@ def load_graphs(root="data/elliptic", feature_set="local"):
     """
     if feature_set not in {"local", "all"}:
         raise ValueError("feature_set must be 'local' or 'all'")
+    if splits is None:
+        split_names = tuple(PERIODS)
+    else:
+        split_names = tuple(splits)
+        if not split_names or len(set(split_names)) != len(split_names):
+            raise ValueError("splits must contain unique split names")
+        unknown_splits = set(split_names) - set(PERIODS)
+        if unknown_splits:
+            raise ValueError(f"Unknown split names: {sorted(unknown_splits)}")
 
     root = Path(root)
 
@@ -57,11 +72,23 @@ def load_graphs(root="data/elliptic", feature_set="local"):
     if classes["txId"].duplicated().any():
         raise ValueError("Duplicate transaction IDs in labels")
 
-    labels = classes.set_index("txId")["class"].reindex(tx_ids)
-    labels = labels.map(LABELS)
+    split_node_indices = {
+        name: np.flatnonzero(
+            (time_steps >= PERIODS[name][0])
+            & (time_steps <= PERIODS[name][1])
+        )
+        for name in split_names
+    }
+    labeled_node_indices = np.concatenate(tuple(split_node_indices.values()))
+    requested_tx_ids = tx_ids.take(labeled_node_indices)
+    requested_classes = classes.set_index("txId")["class"].reindex(
+        requested_tx_ids
+    )
+    labels = requested_classes.map(LABELS)
     if labels.isna().any():
         raise ValueError("Missing or unrecognized transaction labels")
     labels = labels.to_numpy(dtype=np.int64, copy=True)
+    labels_by_node = pd.Series(labels, index=labeled_node_indices)
 
     all_features = features.iloc[:, 2:].to_numpy(
         dtype=np.float32,
@@ -86,9 +113,10 @@ def load_graphs(root="data/elliptic", feature_set="local"):
 
     graphs = {}
 
-    for name, (first, last) in PERIODS.items():
+    for name in split_names:
+        first, last = PERIODS[name]
         selected = (time_steps >= first) & (time_steps <= last)
-        node_indices = np.flatnonzero(selected)
+        node_indices = split_node_indices[name]
 
         # Each separate graph needs indices starting from zero.
         local_index = np.full(len(tx_ids), -1, dtype=np.int64)
@@ -103,7 +131,7 @@ def load_graphs(root="data/elliptic", feature_set="local"):
         graph = Data(
             x=torch.from_numpy(x[node_indices].copy()),
             edge_index=torch.from_numpy(edge_index),
-            y=torch.from_numpy(labels[node_indices].copy()),
+            y=torch.from_numpy(labels_by_node.loc[node_indices].to_numpy().copy()),
             tx_id=torch.from_numpy(
                 tx_ids.to_numpy(dtype=np.int64)[node_indices].copy()
             ),
@@ -156,27 +184,16 @@ def shuffle_edges(graph, seed):
 
 
 def prepare_edges(graph, mode, seed):
-    """Return a CPU graph with real, shuffled or absent neighbour edges.
-
-    Shuffle directed edges before converting them to undirected edges.
-    The input graph is never modified.
-    """
-    from torch_geometric.utils import to_undirected
-
-    if mode not in {"real", "shuffled", "none"}:
-        raise ValueError("mode must be 'real', 'shuffled' or 'none'")
-    if graph.edge_index.device.type != "cpu":
-        raise ValueError("Prepare edges on CPU before moving the graph to GPU")
-
-    prepared = shuffle_edges(graph, seed) if mode == "shuffled" else graph.clone()
-
+    """Return a validated graph with the requested undirected edge mode."""
+    if mode not in EDGE_MODES:
+        raise ValueError(f"mode must be one of {tuple(EDGE_MODES)}")
     if mode == "none":
-        prepared.edge_index = graph.edge_index.new_empty((2, 0))
+        result = graph.clone()
+        result.edge_index = torch.empty((2, 0), dtype=torch.long, device=graph.edge_index.device)
     else:
-        prepared.edge_index = to_undirected(
-            prepared.edge_index,
-            num_nodes=prepared.num_nodes,
+        result = shuffle_edges(graph, seed) if mode == "shuffled" else graph.clone()
+        result.edge_index = to_undirected(
+            result.edge_index, num_nodes=result.num_nodes
         )
-
-    prepared.validate(raise_on_error=True)
-    return prepared
+    result.validate(raise_on_error=True)
+    return result

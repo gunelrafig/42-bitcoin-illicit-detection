@@ -20,3 +20,9 @@ mlruns/
 .DS_Store
 Thumbs.db
 logs/
+
+# Run outputs: commit config.json, metrics.json and per_timestep.csv only.
+runs/**/*.pt
+runs/**/*.joblib
+runs/**/*.tmp
+runs/**/*.log
