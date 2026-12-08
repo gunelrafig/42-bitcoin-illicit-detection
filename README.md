@@ -20,8 +20,8 @@ shuffled_train = shuffle_edges(train_graph, seed=DEFAULT_SEEDS[0])
 
 ```
 
-Use `feature_set="local"` for 94 local features or `"all"` for
-all 165 features, including 71 neighborhood aggregates.
+Use `feature_set="local"` for 93 local features or `"all"` for
+all 165 features, including 72 neighborhood aggregates.
 
 ### Temporal protocol
 
@@ -88,7 +88,9 @@ Xeyransa will use it for the graph ablation experiments.
 ## Initial GPU checks
 
 Both models completed short training runs on an Academy
-A100 MIG 2g.20gb allocation using local features and seed 42.
+A100 MIG 2g.20gb allocation using the earlier 94-column local
+selection, directed edges and seed 42. These historical smoke
+results do not describe the corrected 93-feature, undirected protocol.
 
 | Model | Epochs | Best validation illicit F1 | Peak allocated GiB |
 |---|---:|---:|---:|
@@ -110,3 +112,34 @@ Training verification:
 
 Checkpoint files contain Python and NumPy random states.
 Only resume checkpoints from trusted sources.
+
+## Neural training and final evaluation
+
+Run neural training through Slurm on the Academy server. For example,
+inside a GPU allocation:
+
+```bash
+python -m scripts.train --model gcn --features local --edges real --seed 42 --output runs/gcn_local_real_s42
+```
+
+Training loads train and validation graphs only by default. The script
+restores the best validation checkpoint, selects a threshold on validation,
+and writes `config.json`, `metrics.json` and `per_timestep.csv`.
+`predict_labelled` excludes unknown labels from evaluation. All neural
+models expose `return_emb=True` for pre-dropout hidden embeddings.
+
+Add `--final-test` only for the final sweep after model selection is frozen.
+It loads the test graph on CPU, scores it after fitting, and applies the
+validation threshold unchanged. The flag is recorded in the run config.
+Use synthetic checks during development rather than scoring real test labels.
+
+Start corrected local-feature experiments in new output directories.
+Earlier 94-feature checkpoints and embeddings are incompatible with the
+93-feature protocol. `--resume` requires the same saved run configuration,
+including the final-test setting.
+
+Synthetic interface and CLI verification (no Elliptic download or test scoring):
+
+```bash
+python -m scripts.check_interfaces
+```

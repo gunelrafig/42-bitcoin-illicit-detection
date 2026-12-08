@@ -14,9 +14,11 @@ class MLP(nn.Module):
         self.output_layer = nn.Linear(hidden_channels, 2)
         self.dropout = dropout
 
-    def forward(self, x, edge_index=None):
+    def forward(self, x, edge_index=None, return_emb=False):
         x = self.input_layer(x)
         x = F.relu(x)
+        if return_emb:
+            return x
         x = F.dropout(x, p=self.dropout, training=self.training)
         return self.output_layer(x)
 
@@ -38,9 +40,11 @@ class GCN(nn.Module):
         )
         self.dropout = dropout
 
-    def forward(self, x, edge_index):
+    def forward(self, x, edge_index, return_emb=False):
         x = self.input_layer(x, edge_index)
         x = F.relu(x)
+        if return_emb:
+            return x
         x = F.dropout(x, p=self.dropout, training=self.training)
         return self.output_layer(x, edge_index)
 

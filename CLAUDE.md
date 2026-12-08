@@ -109,9 +109,9 @@ team-42/
 
 ## 7. Shared interfaces
 
-These are the agreed interfaces. Some are still being added in the members' fix PRs (`N_LOCAL_FEATURES`,
-`prepare_edges`, `predict_labelled`, `return_emb`, class weights by default, `--final-test`, `config.json`); until they
-are merged, `main` still uses 94 local columns and does not use `src.metrics`.
+These are the agreed interfaces. The shared training path supports `N_LOCAL_FEATURES`,
+`prepare_edges`, `predict_labelled`, `return_emb`, class weights by default, `--final-test`
+and `config.json`. GAT and the remaining experiment modules are still being added by their owners.
 
 - Training command (neural models):
   `python -m scripts.train --model {mlp,gcn,sage,gat} --features {local,all} --edges {real,shuffled,none} --seed N --output runs/<name>`

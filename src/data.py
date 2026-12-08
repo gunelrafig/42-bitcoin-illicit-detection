@@ -17,6 +17,8 @@ PERIODS = {
 }
 
 LABELS = {"2": 0, "1": 1, "unknown": -1}
+N_LOCAL_FEATURES = 93
+
 EDGE_MODES = {
     "real": "original edges, made undirected",
     "shuffled": "destinations shuffled within each time step, then made undirected",
@@ -27,7 +29,7 @@ EDGE_MODES = {
 def load_graphs(root="data/elliptic", feature_set="local", splits=None):
     """Return requested temporal graphs (all splits by default).
 
-    feature_set is "local" (94 features) or "all" (165 features).
+    feature_set is "local" (93 features) or "all" (165 features).
     Labels are 0=licit, 1=illicit and -1=unknown.
     Each graph has a labeled_mask for supervised loss and metrics.
     """
@@ -97,7 +99,7 @@ def load_graphs(root="data/elliptic", feature_set="local", splits=None):
     if not np.isfinite(all_features).all():
         raise ValueError("Features contain NaN or infinity")
 
-    width = 94 if feature_set == "local" else 165
+    width = N_LOCAL_FEATURES if feature_set == "local" else 165
     x = all_features[:, :width].copy()
 
     # Convert transaction IDs into row indices.

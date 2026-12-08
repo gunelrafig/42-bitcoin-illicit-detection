@@ -2,7 +2,9 @@
 
 import torch
 
-from src.data import PERIODS, load_graphs, shuffle_edges
+from src.data import (
+    N_LOCAL_FEATURES, PERIODS, load_graphs, prepare_edges, shuffle_edges,
+)
 from src.reproducibility import DEFAULT_SEEDS, set_seed
 
 
@@ -22,9 +24,9 @@ def main():
         graph = local[name]
         all_features = full[name]
 
-        assert graph.x.shape == (graph.num_nodes, 94)
+        assert graph.x.shape == (graph.num_nodes, N_LOCAL_FEATURES)
         assert all_features.x.shape == (graph.num_nodes, 165)
-        assert torch.equal(graph.x, all_features.x[:, :94])
+        assert torch.equal(graph.x, all_features.x[:, :N_LOCAL_FEATURES])
 
         for field in (
             "tx_id", "time_step", "edge_index", "y", "labeled_mask"
@@ -72,6 +74,27 @@ def main():
                     minlength=graph.num_nodes,
                 )
                 assert torch.equal(original_degree, shuffled_degree)
+
+        from torch_geometric.utils import is_undirected
+
+        for mode in ("real", "shuffled", "none"):
+            prepared = prepare_edges(graph, mode, DEFAULT_SEEDS[0])
+            assert torch.equal(graph.edge_index, original_edges)
+
+            for field in ("x", "tx_id", "time_step", "y", "labeled_mask"):
+                assert torch.equal(prepared[field], graph[field])
+
+            if mode == "none":
+                assert prepared.edge_index.shape == (2, 0)
+            else:
+                assert is_undirected(
+                    prepared.edge_index, num_nodes=prepared.num_nodes
+                )
+                source, target = prepared.edge_index
+                assert torch.equal(
+                    prepared.time_step[source],
+                    prepared.time_step[target],
+                )
 
         transaction_ids.append(graph.tx_id)
         print(f"{name}: data and shuffle checks passed.")

@@ -9,7 +9,7 @@ from src.data import EDGE_MODES, load_graphs, prepare_edges
 from src.metrics import per_step_metrics, select_threshold, summarize, write_per_step_csv
 from src.models import MLP, GCN, SAGE
 from src.reproducibility import DEFAULT_SEEDS, set_seed
-from src.training import fit
+from src.training import fit, predict_labelled
 
 
 MODELS = {"mlp": MLP, "gcn": GCN, "sage": SAGE}
@@ -44,9 +44,15 @@ def main():
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     parser.add_argument("--class-weights", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument(
+        "--final-test",
+        action="store_true",
+        help="Also score test with the validation threshold; final frozen runs only.",
+    )
     args = parser.parse_args()
 
-    if args.hidden < 1 or not 0 <= args.dropout < 1 or args.lr <= 0:
+    if (args.hidden < 1 or not 0 <= args.dropout < 1 or args.lr <= 0
+            or args.epochs < 1 or args.patience < 1):
         parser.error("Invalid model or optimizer settings")
 
     if args.model == "mlp" and args.edges != "real":
@@ -71,15 +77,15 @@ def main():
         raise FileExistsError("Use a new output directory or --resume")
     output.mkdir(parents=True, exist_ok=True)
 
-    graphs = load_graphs(
-        root=args.root,
-        feature_set=args.features,
-        splits=("train", "validation"),
-    )
-    train = prepare_edges(graphs.pop("train"), args.edges, args.seed).to(device)
-    validation = prepare_edges(
-        graphs.pop("validation"), args.edges, args.seed
-    ).to(device)
+    splits = ("train", "validation", "test") if args.final_test else ("train", "validation")
+    graphs = load_graphs(root=args.root, feature_set=args.features, splits=splits)
+    graphs = {
+        name: prepare_edges(graph, args.edges, args.seed)
+        for name, graph in graphs.items()
+    }
+    train = graphs.pop("train").to(device)
+    validation = graphs.pop("validation").to(device)
+    test = graphs.pop("test", None)  # Keep test on CPU until final scoring.
     del graphs
 
     model_class = MODELS[args.model]
@@ -103,7 +109,8 @@ def main():
         "dropout": args.dropout,
         "learning_rate": args.lr,
         "optimizer": "Adam",
-        "data_root": str(Path(args.root).resolve()),
+        "data_root": args.root,
+        "final_test": args.final_test,
         "split": "train:1-29;validation:30-34;test:35-49",
         "preprocessing": "original dataset features",
         "edges": EDGE_MODES[args.edges],
@@ -145,22 +152,24 @@ def main():
     )
     result["best_epoch_train_loss"] = best_epoch_record["train_loss"]
     result["epochs_completed"] = len(result["history"])
-    with torch.no_grad():
-        validation_mask = validation.labeled_mask
-        validation_y = validation.y[validation_mask].cpu().numpy()
-        validation_scores = torch.softmax(
-            model(validation.x, validation.edge_index)[validation_mask], dim=1
-        )[:, 1].cpu().numpy()
-        threshold = select_threshold(validation_y, validation_scores)
-        result["validation"] = summarize(validation_y, validation_scores, threshold)
-        result["threshold"] = float(threshold)
+    validation_y, validation_scores, validation_steps = predict_labelled(model, validation)
+    threshold = select_threshold(validation_y, validation_scores)
+    result["threshold"] = float(threshold)
+    result["validation"] = summarize(validation_y, validation_scores, threshold)
+    write_per_step_csv(
+        per_step_metrics(validation_y, validation_scores, validation_steps, threshold),
+        output / "per_timestep.csv", "validation",
+    )
+
+    if test is not None:
+        # Reuse the validation threshold unchanged; never select it on test.
+        test_y, test_scores, test_steps = predict_labelled(model, test.to(device))
+        result["test"] = summarize(test_y, test_scores, threshold)
         write_per_step_csv(
-            per_step_metrics(
-                validation_y, validation_scores,
-                validation.time_step[validation_mask].cpu().numpy(), threshold,
-            ),
-            output / "per_timestep.csv", "validation",
+            per_step_metrics(test_y, test_scores, test_steps, threshold),
+            output / "per_timestep.csv", "test",
         )
+
     if class_counts is not None:
         result["training_class_counts"] = config["class_counts"]
         result["class_weights"] = config["class_weights"]
@@ -196,6 +205,8 @@ def main():
         f"early_stopping={result['early_stopping_occurred']}",
         flush=True,
     )
+    if "test" in result:
+        print(f"Test illicit F1: {result['test']['illicit_f1']:.4f}", flush=True)
     if device.type == "cuda":
         print(f"Peak allocated GPU memory: {result['peak_allocated_gib']:.3f} GiB", flush=True)
 
