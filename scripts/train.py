@@ -174,6 +174,9 @@ def main():
         result["training_class_counts"] = config["class_counts"]
         result["class_weights"] = config["class_weights"]
 
+    # Added after fit so --resume may still extend --epochs (fit checks patience itself).
+    config["max_epochs"] = args.epochs
+    config["patience"] = args.patience
     result["config"] = config
     (output / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     result["parameter_count"] = sum(
