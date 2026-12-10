@@ -68,7 +68,11 @@ def score_neural(args, windows, device):
         "validation": predict_labelled(model, validation),
         "score": predict_labelled(model, windows["score"].to(device)),
     }
-    return outputs, {"best_epoch": result["best_epoch"], "epochs_completed": len(result["history"])}
+    return outputs, {
+        "best_epoch": result["best_epoch"],
+        "epochs_completed": len(result["history"]),
+        "history": result["history"],  # per-epoch losses and F1, for src.plots
+    }
 
 
 def pooled(y, scores, thresholds):

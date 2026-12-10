@@ -169,3 +169,12 @@ Before/after the step-43 shutdown for every run with test rows:
 ```bash
 python -m src.shift --runs runs --output runs/shift_summary.csv
 ```
+
+## Figures and results table
+
+All report figures and the results table (mean ± std over seeds) are built only from run folders.
+Figures whose runs are missing are skipped, so it also works on a partial sweep:
+
+```bash
+python -m src.plots --runs runs --output report/figures
+```
