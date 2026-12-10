@@ -302,9 +302,10 @@ def grouped_bars(results, output, name, title, subtitle, models, group_key, grou
     save(fig, output, name)
 
 
-def fig_hybrid(results, output):
-    """RQ4: RF alone vs GNN alone vs hybrid, per GNN."""
-    gnns = list(dict.fromkeys(m.split("(")[1].rstrip(")") for m in results["model"] if m.startswith("hybrid")))
+def fig_hybrid(results, output, edges="real", name="rq4_hybrid"):
+    """RQ4: RF alone vs GNN alone vs hybrid, per GNN; GNNs and hybrids use the given edge mode."""
+    hybrids = results[results["model"].str.startswith("hybrid") & (results["edges"] == edges)]
+    gnns = list(dict.fromkeys(m.split("(")[1].rstrip(")") for m in hybrids["model"]))
     if not gnns:
         return
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.6), sharey=True)
@@ -313,8 +314,8 @@ def fig_hybrid(results, output):
         models, means, stds = [], [], []
         for model in ["rf", *gnns, *[f"hybrid ({g})" for g in gnns]]:
             rows = pick(results, model=model, features=features)
-            if model in gnns:
-                rows = rows[rows["edges"] == "real"]
+            if model != "rf":
+                rows = rows[rows["edges"] == edges]
             if len(rows):
                 models.append(model)
                 means.append(rows["illicit_f1_mean"].iloc[0])
@@ -324,9 +325,9 @@ def fig_hybrid(results, output):
             shown += [m for m in models if m not in shown]
     model_legend(fig, shown)
     headline(fig, "RQ4 · Does adding GNN embeddings to Random Forest help?",
-             "Hybrid = Random Forest trained on the features plus the frozen GNN's hidden layer. "
-             "Compare each hybrid with Random Forest alone. " + SEEDS_NOTE)
-    save(fig, output, "rq4_hybrid")
+             "Hybrid = Random Forest on the features + the frozen GNN's hidden layer. "
+             f"GNNs use {EDGE_LABELS[edges]}. Mean of 3 seeds; whiskers = std.")
+    save(fig, output, name)
 
 
 def mean_steps(runs, model, features, edges, protocol="static", column="illicit_f1"):
@@ -568,6 +569,7 @@ def main():
                      "edges", ["real", "directed", "reversed"], "Graph given to the model",
                      metric=metric, ylabel=ylabel)
     fig_hybrid(results, output)
+    fig_hybrid(results, output, edges="reversed", name="rq4_hybrid_reversed")
     fig_per_step(runs, output)
     fig_rolling(runs, output)
     fig_precision_at_k(results, output, random_precision)
