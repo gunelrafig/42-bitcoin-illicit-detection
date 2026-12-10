@@ -143,3 +143,29 @@ Synthetic interface and CLI verification (no Elliptic download or test scoring):
 ```bash
 python -m scripts.check_interfaces
 ```
+
+## Regime shift, rolling retrain and hybrid
+
+Rolling retrain (separate protocol, own table): to score test step t, train on
+steps 1..t-6, early-stop and choose the threshold on t-5..t-1, score step t.
+At t = 35 this is the static split. Steps from 35 on need `--final-test`;
+`--steps 30-34` is a development run that never reads test labels.
+
+```bash
+python -m scripts.check_shift
+python -m scripts.rolling_retrain --model rf --final-test --output runs/rolling_rf_local_s42
+python -m scripts.rolling_retrain --model gcn --final-test --output runs/rolling_gcn_local_real_s42
+```
+
+Hybrid (GNN embeddings + Random Forest): train the GNN first with
+`scripts.train`, then reuse its run folder. Compare with RF on features alone.
+
+```bash
+python -m scripts.train_hybrid --gnn-run runs/gcn_local_real_s42 --final-test --output runs/hybrid_gcn_local_real_s42
+```
+
+Before/after the step-43 shutdown for every run with test rows:
+
+```bash
+python -m src.shift --runs runs --output runs/shift_summary.csv
+```
