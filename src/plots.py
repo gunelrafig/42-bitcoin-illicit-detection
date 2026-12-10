@@ -149,11 +149,16 @@ MODEL_LABELS = {
 }
 SEEDS_NOTE = "Bars and lines = mean of 3 seeds; whiskers / bands = spread (std) between seeds."
 EDGE_LABELS = {
-    "real": "real edges (true money flows)",
+    "real": "real edges, both directions (true money flows)",
+    "directed": "real edges, money direction only (from sources)",
+    "reversed": "real edges, reversed direction (from destinations)",
     "shuffled": "shuffled edges (same number of links, random partners)",
     "none": "no edges (graph removed)",
 }
 FEATURE_LABELS = {"local": "local features only (93)", "all": "local + neighbour summaries (165)"}
+# Fixed colour per edge mode / feature set, so a setting keeps its colour in every figure.
+SETTING_COLORS = {"real": "#257de0", "shuffled": "#f47230", "none": "#00b894", "directed": "#f2a600",
+                  "reversed": "#6a4ce2", "local": "#257de0", "all": "#f47230"}
 
 
 def label(model):
@@ -271,6 +276,9 @@ def grouped_bars(results, output, name, title, subtitle, models, group_key, grou
     if part.empty:
         return
     models = [m for m in models if m in set(part["model"])]
+    groups = [g for g in groups if g in set(part[group_key])]
+    if len(groups) < 2:
+        return
     fig, ax = plt.subplots(figsize=(max(7, 1.8 * len(models) + 4), 4.4))
     width = 0.8 / len(groups)
     labels = EDGE_LABELS if group_key == "edges" else FEATURE_LABELS
@@ -279,7 +287,7 @@ def grouped_bars(results, output, name, title, subtitle, models, group_key, grou
         means = [r[f"{metric}_mean"].iloc[0] if len(r) else np.nan for r in rows]
         stds = [r[f"{metric}_std"].iloc[0] if len(r) else np.nan for r in rows]
         x = np.arange(len(models)) + (index - (len(groups) - 1) / 2) * width
-        ax.bar(x, means, width, yerr=stds, label=labels[group], color=GROUP_COLORS[index], capsize=3,
+        ax.bar(x, means, width, yerr=stds, label=labels[group], color=SETTING_COLORS[group], capsize=3,
                error_kw={"elinewidth": 1, "ecolor": TEXT}, edgecolor="white", linewidth=2)
         for xi, value, spread in zip(x, means, stds):
             if not np.isnan(value):
@@ -289,7 +297,7 @@ def grouped_bars(results, output, name, title, subtitle, models, group_key, grou
     ax.set_ylim(0, 1.1)
     ax.set_ylabel(ylabel)
     ax.grid(axis="x", visible=False)
-    fig.legend(title=legend_title, loc="outside lower center", ncol=len(groups))
+    fig.legend(title=legend_title, loc="outside lower center", ncol=2 if group_key == "edges" else len(groups))
     headline(fig, title, subtitle)
     save(fig, output, name)
 
@@ -551,6 +559,14 @@ def main():
                  "RQ3 · Does the real transaction graph help? (PR-AUC)", edges_note, graph_models, "edges",
                  ["real", "shuffled", "none"], "Graph given to the model", metric="pr_auc",
                  ylabel="PR-AUC on test (higher = better)")
+    direction_note = ("Same real graph; only the direction messages travel changes. "
+                      "Local features. " + SEEDS_NOTE)
+    for metric, suffix, ylabel in (("illicit_f1", "f1", "Illicit F1 on test (higher = better)"),
+                                   ("pr_auc", "prauc", "PR-AUC on test (higher = better)")):
+        grouped_bars(pick(results, features="local"), output, f"rq3_direction_{suffix}",
+                     "RQ3 · Does the direction of money flow add value?", direction_note, graph_models,
+                     "edges", ["real", "directed", "reversed"], "Graph given to the model",
+                     metric=metric, ylabel=ylabel)
     fig_hybrid(results, output)
     fig_per_step(runs, output)
     fig_rolling(runs, output)
