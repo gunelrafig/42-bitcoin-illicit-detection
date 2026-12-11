@@ -2,7 +2,7 @@
 
 import torch.nn as nn
 import torch.nn.functional as F
-from torch_geometric.nn import GCNConv, SAGEConv
+from torch_geometric.nn import GATConv, GCNConv, SAGEConv
 
 
 class MLP(nn.Module):
@@ -56,6 +56,31 @@ class SAGE(nn.Module):
         super().__init__()
         self.input_layer = SAGEConv(in_channels, hidden_channels)
         self.output_layer = SAGEConv(hidden_channels, 2)
+        self.dropout = dropout
+
+    def forward(self, x, edge_index, return_emb=False):
+        x = self.input_layer(x, edge_index)
+        x = F.relu(x)
+        if return_emb:
+            return x
+        x = F.dropout(x, p=self.dropout, training=self.training)
+        return self.output_layer(x, edge_index)
+
+
+class GAT(nn.Module):
+    """Two graph-attention layers returning two logits per node.
+
+    The first layer concatenates `heads` attention heads of size hidden_channels // heads, so
+    the hidden size (and the embedding used by the hybrid) is hidden_channels, as for the
+    other models. Dropout and ReLU follow MLP, GCN and SAGE; only the aggregation differs.
+    """
+
+    def __init__(self, in_channels, hidden_channels=64, dropout=0.3, heads=4):
+        super().__init__()
+        if hidden_channels % heads:
+            raise ValueError("hidden_channels must be divisible by heads")
+        self.input_layer = GATConv(in_channels, hidden_channels // heads, heads=heads)
+        self.output_layer = GATConv(hidden_channels, 2, heads=1)
         self.dropout = dropout
 
     def forward(self, x, edge_index, return_emb=False):
