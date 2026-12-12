@@ -1,4 +1,4 @@
-"""Train MLP, GCN or GraphSAGE on the temporal graphs."""
+"""Train MLP, GCN, GraphSAGE or GAT on the temporal graphs."""
 
 import argparse
 import json
@@ -7,12 +7,12 @@ from pathlib import Path
 import torch
 from src.data import EDGE_MODES, load_graphs, prepare_edges
 from src.metrics import per_step_metrics, select_threshold, summarize, write_per_step_csv
-from src.models import MLP, GCN, SAGE
+from src.models import MLP, GCN, SAGE, GAT
 from src.reproducibility import DEFAULT_SEEDS, set_seed
 from src.training import fit, predict_labelled
 
 
-MODELS = {"mlp": MLP, "gcn": GCN, "sage": SAGE}
+MODELS = {"mlp": MLP, "gcn": GCN, "sage": SAGE, "gat": GAT}
 
 
 def training_class_weights(graph, device):
