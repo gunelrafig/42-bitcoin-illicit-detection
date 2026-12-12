@@ -1,34 +1,51 @@
 """Collect runs/ and build the feature-ablation / calibration tables (Jale).
 
-Layout (CLAUDE.md sec. 7): runs/<model>_<features>_<edges>_s<seed>/{config.json,metrics.json,per_timestep.csv}
-Baselines (LR/RF) have no --edges, so their folder may lack the edges part -> edges = "n/a".
+Each run folder holds config.json and metrics.json; model, features, edge mode and seed are read from
+config.json, so folder names do not matter. Graph-free models (LR, RF, MLP) get edges = "n/a" although
+their config says edge_mode "none". Rolling-retrain and hybrid runs are skipped.
 metrics.json: {"validation": {...}, "test": {...}} with illicit_f1, pr_auc, precision_at_100, brier, ece, threshold.
 """
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import pandas as pd
 
-RUN_RE = re.compile(r"^(?P<model>[a-z]+)_(?P<features>local|all)(?:_(?P<edges>real|shuffled|none))?_s(?P<seed>\d+)$")
 METRICS = ("illicit_f1", "pr_auc", "precision_at_100", "brier", "ece")
 COLUMNS = (*METRICS, "threshold")
+GRAPH_FREE = ("lr", "rf", "mlp")
+
+
+def iter_runs(runs_dir="runs"):
+    """Yield one dict per static run: model, features, edges, seed and the parsed metrics.json.
+
+    Everything comes from config.json, so folder names do not matter. Rolling-retrain and hybrid
+    runs are skipped; graph-free models get edges = "n/a" (their config says edge_mode "none")."""
+    for d in sorted(Path(runs_dir).iterdir()):
+        config_path, metrics_path = d / "config.json", d / "metrics.json"
+        if not (d.is_dir() and config_path.is_file() and metrics_path.is_file()):
+            continue
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        model = config.get("model")
+        if model in (None, "hybrid") or config.get("protocol", "static") != "static":
+            continue
+        if config.get("features") is None or config.get("seed") is None:
+            continue
+        edges = "n/a" if model in GRAPH_FREE else config.get("edge_mode", "real")
+        yield {"model": model, "features": config["features"], "edges": edges,
+               "seed": int(config["seed"]),
+               "metrics": json.loads(metrics_path.read_text(encoding="utf-8"))}
 
 
 def collect(runs_dir="runs", split="validation") -> pd.DataFrame:
     rows = []
-    for d in sorted(Path(runs_dir).iterdir()):
-        m = RUN_RE.match(d.name)
-        f = d / "metrics.json"
-        if not (m and d.is_dir() and f.exists()):
-            continue
-        blk = json.loads(f.read_text()).get(split)
+    for run in iter_runs(runs_dir):
+        blk = run["metrics"].get(split)
         if not blk:
             continue
-        rows.append({"model": m["model"], "features": m["features"], "edges": m["edges"] or "n/a",
-                     "seed": int(m["seed"]), **{k: blk.get(k) for k in COLUMNS}})
+        rows.append({"model": run["model"], "features": run["features"], "edges": run["edges"],
+                     "seed": run["seed"], **{k: blk.get(k) for k in COLUMNS}})
     return pd.DataFrame(rows)
 
 

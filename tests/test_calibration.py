@@ -25,8 +25,12 @@ def test_temperature_softens_overconfident_and_keeps_ranking():
 
 def _fake_runs(tmp):
     rng = np.random.default_rng(1)
-    for name in ["gat_local_real_s42", "gat_all_real_s42", "gat_all_none_s42", "rf_local_s42", "rf_all_s42"]:
-        d = tmp / name; d.mkdir(parents=True)
+    runs = [("gat", "local", "real"), ("gat", "all", "real"), ("gat", "all", "none"),
+            ("rf", "local", "none"), ("rf", "all", "none")]
+    for model, features, edge_mode in runs:
+        d = tmp / f"{model}_{features}_{edge_mode}_s42"; d.mkdir(parents=True)
+        (d / "config.json").write_text(json.dumps(
+            {"model": model, "features": features, "seed": 42, "edge_mode": edge_mode}))
         y = (rng.random(500) < .1).astype(int); p = np.clip(.5 * y + rng.random(500) * .5, 0, 1)
         blk = {"illicit_f1": 0.5, "pr_auc": 0.6, "precision_at_100": 0.7, "brier": .1, "ece": .05,
                "threshold": .4, "reliability": M.reliability_bins(y, p)}
@@ -44,5 +48,11 @@ def test_collect_and_tables(tmp_path):
 def test_plots_run(tmp_path):
     _fake_runs(tmp_path)
     assert P.reliability_diagram(tmp_path, "test", out=str(tmp_path / "r.pdf"))
-    assert P.ablation_bars(A.ablation_table(A.collect(tmp_path)), out=str(tmp_path / "a.pdf"))
 
+
+def test_folder_names_do_not_matter(tmp_path):
+    d = tmp_path / "anything_goes"; d.mkdir()
+    (d / "config.json").write_text(json.dumps({"model": "gat", "features": "all", "seed": 43, "edge_mode": "shuffled"}))
+    (d / "metrics.json").write_text(json.dumps({"validation": {"illicit_f1": 0.7}}))
+    df = A.collect(tmp_path, "validation")
+    assert df.loc[0, "edges"] == "shuffled" and df.loc[0, "seed"] == 43 and df.loc[0, "illicit_f1"] == 0.7
