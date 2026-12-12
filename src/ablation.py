@@ -3,7 +3,6 @@
 Layout (CLAUDE.md sec. 7): runs/<model>_<features>_<edges>_s<seed>/{config.json,metrics.json,per_timestep.csv}
 Baselines (LR/RF) have no --edges, so their folder may lack the edges part -> edges = "n/a".
 metrics.json: {"validation": {...}, "test": {...}} with illicit_f1, pr_auc, precision_at_100, brier, ece, threshold.
-If your train.py uses other key names, edit METRICS / _split_block only.
 """
 from __future__ import annotations
 
@@ -13,42 +12,9 @@ from pathlib import Path
 
 import pandas as pd
 
-# metrics.json key names are not visible to me; every metric is looked up under these aliases
-# (after flattening nested dicts with "_"). Add an alias here if your train.py differs.
-ALIASES = {
-    "illicit_f1": ("illicit_f1", "f1", "f1_illicit"),
-    "pr_auc": ("pr_auc", "average_precision", "auprc"),
-    "precision_at_100": ("precision_at_100", "p_at_100", "precision_at_k_100", "precision_at_k_100.0",
-                         "precision_at_k_at_100", "p@100", "precision@100"),
-    "brier": ("brier", "brier_score"),
-    "ece": ("ece", "expected_calibration_error"),
-    "threshold": ("threshold", "chosen_threshold"),
-}
-
-
-def _flatten(d, prefix=""):
-    out = {}
-    for k, v in d.items():
-        key = f"{prefix}{k}"
-        if isinstance(v, dict):
-            out.update(_flatten(v, key + "_"))
-        elif isinstance(v, (int, float)) and not isinstance(v, bool):
-            out[key] = v
-    return out
-
-
-def _canonical(blk: dict) -> dict:
-    flat = _flatten(blk)
-    out = dict(flat)
-    for name, aliases in ALIASES.items():
-        for a in aliases:
-            if a in flat:
-                out[name] = flat[a]
-                break
-    return out
-
 RUN_RE = re.compile(r"^(?P<model>[a-z]+)_(?P<features>local|all)(?:_(?P<edges>real|shuffled|none))?_s(?P<seed>\d+)$")
 METRICS = ("illicit_f1", "pr_auc", "precision_at_100", "brier", "ece")
+COLUMNS = (*METRICS, "threshold")
 
 
 def collect(runs_dir="runs", split="validation") -> pd.DataFrame:
@@ -62,7 +28,7 @@ def collect(runs_dir="runs", split="validation") -> pd.DataFrame:
         if not blk:
             continue
         rows.append({"model": m["model"], "features": m["features"], "edges": m["edges"] or "n/a",
-                     "seed": int(m["seed"]), **_canonical(blk)})
+                     "seed": int(m["seed"]), **{k: blk.get(k) for k in COLUMNS}})
     return pd.DataFrame(rows)
 
 

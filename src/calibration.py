@@ -1,30 +1,11 @@
 """Calibration tools (Jale). Pure numpy; no torch needed.
 
 y = labels in {0,1} of LABELLED nodes only, p = P(illicit). Same inputs as src.metrics.summarize.
+Reliability bins and ECE live in src.metrics (single source); this file keeps temperature scaling.
 """
 from __future__ import annotations
 
 import numpy as np
-
-
-def reliability_bins(y, p, n_bins: int = 10) -> dict:
-    """Equal-width bins on [0,1]; p == 1.0 goes into the last bin."""
-    y = np.asarray(y).astype(int).ravel(); p = np.asarray(p, float).ravel()
-    edges = np.linspace(0, 1, n_bins + 1)
-    idx = np.clip(np.digitize(p, edges[1:-1]), 0, n_bins - 1)
-    count, conf, acc = [], [], []
-    for b in range(n_bins):
-        m = idx == b
-        count.append(int(m.sum()))
-        conf.append(float(p[m].mean()) if m.any() else None)
-        acc.append(float(y[m].mean()) if m.any() else None)
-    return {"n_bins": n_bins, "count": count, "confidence": conf, "accuracy": acc}
-
-
-def ece_from_bins(rb: dict) -> float:
-    """ECE = sum_b |S_b|/N * |acc_b - conf_b| (Guo et al. 2017)."""
-    n = sum(rb["count"])
-    return float(sum(c / n * abs(a - f) for c, a, f in zip(rb["count"], rb["accuracy"], rb["confidence"]) if c)) if n else float("nan")
 
 
 def _logit(p, eps=1e-6):
