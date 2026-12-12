@@ -91,22 +91,38 @@ def precision_at_k(y_true, scores, k):
     return float(y_true[top].mean())
 
 
+def reliability_bins(y_true, scores, n_bins=10):
+    """Per-bin data for a reliability diagram, with equal-width probability bins.
+
+    Bin i holds scores in (i/n_bins, (i+1)/n_bins]; score 0 goes to bin 0.
+    Per bin: count = number of nodes, confidence = mean predicted probability,
+    accuracy = observed illicit share (None for an empty bin). ECE uses the
+    same bins, so the diagram and the ECE number always agree.
+    """
+    y_true, scores = _check_inputs(y_true, scores)
+    edges = np.linspace(0.0, 1.0, n_bins + 1)
+    bins = np.clip(np.searchsorted(edges, scores, side="left") - 1, 0, n_bins - 1)
+    count, confidence, accuracy = [], [], []
+    for b in range(n_bins):
+        in_bin = bins == b
+        count.append(int(in_bin.sum()))
+        confidence.append(float(scores[in_bin].mean()) if in_bin.any() else None)
+        accuracy.append(float(y_true[in_bin].mean()) if in_bin.any() else None)
+    return {"n_bins": n_bins, "count": count, "confidence": confidence, "accuracy": accuracy}
+
+
 def expected_calibration_error(y_true, scores, n_bins=10):
     """ECE with equal-width probability bins (Guo et al., 2017).
 
     For each bin: |observed illicit rate - mean predicted probability|,
-    weighted by the share of nodes in the bin.
+    weighted by the share of nodes in the bin. Bins from reliability_bins().
     """
-    y_true, scores = _check_inputs(y_true, scores)
-    edges = np.linspace(0.0, 1.0, n_bins + 1)
-    # Bin i holds scores in (edges[i], edges[i+1]]; score 0 goes to bin 0.
-    bins = np.clip(np.searchsorted(edges, scores, side="left") - 1, 0, n_bins - 1)
+    bins = reliability_bins(y_true, scores, n_bins)
+    total = sum(bins["count"])
     ece = 0.0
-    for b in range(n_bins):
-        in_bin = bins == b
-        if in_bin.any():
-            gap = abs(y_true[in_bin].mean() - scores[in_bin].mean())
-            ece += in_bin.mean() * gap
+    for count, confidence, accuracy in zip(bins["count"], bins["confidence"], bins["accuracy"]):
+        if count:
+            ece += count / total * abs(accuracy - confidence)
     return float(ece)
 
 
@@ -126,6 +142,8 @@ def summarize(y_true, scores, threshold, ks=DEFAULT_KS):
         ),
         "brier": float(brier_score_loss(y_true, scores)),
         "ece": expected_calibration_error(y_true, scores),
+        # Per-bin data for the reliability diagram (src/plots_calibration.py).
+        "reliability": reliability_bins(y_true, scores),
     }
     for k in ks:
         result[f"precision_at_{k}"] = precision_at_k(y_true, scores, k)
