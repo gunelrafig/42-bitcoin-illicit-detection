@@ -22,6 +22,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from src.shift import SHIFT_STEP  # noqa: E402
+from src.plots_calibration import reliability_diagram  # noqa: E402
 
 # Fixed colour per model (colour follows the entity in every figure).
 MODEL_COLORS = {
@@ -579,6 +580,12 @@ def main():
     fig_rolling(runs, output)
     fig_precision_at_k(results, output, random_precision)
     fig_calibration(results, output)
+    # RQ6 reliability diagram (Jale's src/plots_calibration.py): same setting as fig_calibration.
+    if any("reliability" in run["metrics"].get("test", {}) for run in runs):
+        reliability_diagram(args.runs, split="test", features="local", edges="real",
+                            out=str(output / "rq6_reliability.png"))
+    else:
+        print("No reliability bins in metrics.json yet: rq6_reliability skipped.")
     fig_val_vs_test(results, output)
     fig_training_curves(runs, output)
 
