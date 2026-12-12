@@ -85,7 +85,7 @@ def read_test_rows(path: Path) -> list:
 def pre_post(rows: list, k: int = PER_STEP_K) -> dict:
     """Mean per-step illicit F1 and P@k before and after SHIFT_STEP.
 
-    Steps with no illicit node have no F1 and are skipped for F1 only.
+    Steps with no illicit node have no F1, and missing values are skipped.
     """
     result = {}
     for name, keep in (("pre", lambda s: s < SHIFT_STEP), ("post", lambda s: s >= SHIFT_STEP)):
@@ -94,9 +94,8 @@ def pre_post(rows: list, k: int = PER_STEP_K) -> dict:
         result[f"{name}_steps"] = len(part)
         result[f"{name}_illicit"] = int(sum(row["n_illicit"] for row in part))
         result[f"{name}_f1"] = float(np.mean(f1)) if f1 else None
-        result[f"{name}_p{k}"] = (
-            float(np.mean([row[f"precision_at_{k}"] for row in part])) if part else None
-        )
+        precision = [row[f"precision_at_{k}"] for row in part if row[f"precision_at_{k}"] is not None]
+        result[f"{name}_p{k}"] = float(np.mean(precision)) if precision else None
     for metric in ("f1", f"p{k}"):
         pre, post = result[f"pre_{metric}"], result[f"post_{metric}"]
         result[f"{metric}_drop"] = None if pre is None or post is None else pre - post

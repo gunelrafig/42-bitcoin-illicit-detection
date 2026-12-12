@@ -147,6 +147,7 @@ MODEL_LABELS = {
     "hybrid (gcn)": "RF + GCN embeddings", "hybrid (sage)": "RF + GraphSAGE embeddings",
     "hybrid (gat)": "RF + GAT embeddings", "hybrid (mlp)": "RF + MLP embeddings",
 }
+EXPECTED_SEEDS = 3  # captions say "3 seeds" (src.reproducibility.DEFAULT_SEEDS)
 SEEDS_NOTE = "Bars and lines = mean of 3 seeds; whiskers / bands = spread (std) between seeds."
 EDGE_LABELS = {
     "real": "real edges, both directions (true money flows)",
@@ -541,6 +542,10 @@ def main():
         return
     results.to_csv(output / "results.csv", index=False)
     write_markdown(results, output / "results.md")
+    incomplete = results[results["seeds"] != EXPECTED_SEEDS]
+    for row in incomplete.itertuples():
+        print(f"WARNING: {row.model} / {row.features} / {row.edges} has {row.seeds} seeds, "
+              f"not {EXPECTED_SEEDS}: a run is missing or failed (captions say {EXPECTED_SEEDS}).")
     random_precision = float(table.loc[table["split"] == "test", "random_precision"].iloc[0])
 
     fig_models(results, output, random_precision)
