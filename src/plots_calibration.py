@@ -33,7 +33,7 @@ def reliability_diagram(runs_dir="runs", split="test", features="all", edges="re
         tot = w.sum(0); ok = tot > 0
         cm = (c * w).sum(0)[ok] / tot[ok]; am = (a * w).sum(0)[ok] / tot[ok]
         ax.plot(cm, am, marker="o", ms=3, label=name)
-        n = len(tot); axh.step(np.arange(n) / n, tot, where="post")
+        n = len(tot); axh.stairs(tot, np.linspace(0, 1, n + 1))
     ax.set_ylabel("observed illicit rate"); ax.set_ylim(0, 1); ax.legend(fontsize=7)
     axh.set_yscale("log"); axh.set_xlabel("predicted P(illicit)"); axh.set_ylabel("nodes")
     fig.tight_layout(); Path(out).parent.mkdir(parents=True, exist_ok=True)
