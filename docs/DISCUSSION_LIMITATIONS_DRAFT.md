@@ -24,7 +24,7 @@ says, even if the graph does not help.
   raises a leakage concern. Our mitigation: temporal split, no edges across steps, ablation with local only (93).
 - Anonymised features: no interpretation of what the model learns. No edge features (amounts live in node features).
 - Only 3 seeds; std is a rough indication, not a significance test.
-- Hyper-parameters tuned on validation only with a small grid; test-set variance after step 43 is high because
+- No hyper-parameter tuning: all models use the same default settings (hidden 64, dropout 0.3, lr 0.001), so a tuned model might score higher. Test-set variance after step 43 is high because
   few illicit cases remain (thresholds noisy).
 - Rolling-retrain labels arrive 5 steps late (an optimistic simplification of real analyst feedback).
 - Calibration bins: ECE depends on the number of bins (10, equal width) and few illicit nodes per bin.
