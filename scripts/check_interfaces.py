@@ -18,7 +18,7 @@ from torch_geometric.utils import is_undirected
 
 from scripts import train as cli
 from src.data import N_LOCAL_FEATURES, PERIODS, load_graphs, prepare_edges
-from src.models import GCN, MLP, SAGE
+from src.models import GAT, GCN, MLP, SAGE
 from src.training import predict_labelled
 
 
@@ -42,7 +42,7 @@ def make_graph(first, last):
 class InterfaceChecks(unittest.TestCase):
     def test_embeddings_and_labelled_predictions(self):
         graph = make_graph(30, 31)
-        for model_class in (MLP, GCN, SAGE):
+        for model_class in (MLP, GCN, SAGE, GAT):
             with self.subTest(model=model_class.__name__):
                 model = model_class(in_channels=N_LOCAL_FEATURES)
                 captured = []
