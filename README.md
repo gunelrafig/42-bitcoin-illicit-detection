@@ -314,3 +314,9 @@ transaction ID, compare actual checkpoint scores, inspect connections and record
 human review. Amount/channel fields are not required. Dataset labels are revealed
 only on request. The workspace is historical analysis, not a live payment service.
 See `docs/panel-verification-2026-12-13.md` for tested behavior and visual-review limits.
+
+
+`make shift` writes development rolling runs to `$(RUNS)_rolling_validation`
+(`runs_rolling_validation` by default), keeping the static validation root clean.
+`make shift FINAL_TEST=1` writes the separate final rolling protocol to `final_runs`.
+Neither command adds rolling folders to the static `RUNS` root used by `make final`.

@@ -5,6 +5,7 @@ DEVICE ?= cuda
 MODELS ?= mlp gcn sage gat
 FINAL_TEST ?= 0
 FINAL_FLAG = $(if $(filter 1,$(FINAL_TEST)),--final-test,)
+SHIFT_RUNS = $(if $(filter 1,$(FINAL_TEST)),final_runs,$(RUNS)_rolling_validation)
 
 .PHONY: data check baselines sweep owned hybrid final shift plots reproduce demo
 
@@ -33,7 +34,7 @@ final:
 	$(PYTHON) -m scripts.finalize --runs $(RUNS) --output final_runs --device $(DEVICE) --root $(ROOT) --require-complete --final-test
 
 shift:
-	$(PYTHON) -m scripts.run_suite --suite rolling --models rf gcn --root $(ROOT) --runs $(RUNS) --device $(DEVICE) $(FINAL_FLAG)
+	$(PYTHON) -m scripts.run_suite --suite rolling --models rf gcn --root $(ROOT) --runs $(SHIFT_RUNS) --device $(DEVICE) $(FINAL_FLAG)
 
 plots:
 	$(PYTHON) -m src.plots --runs $(RUNS) --output report/figures
