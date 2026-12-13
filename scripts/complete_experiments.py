@@ -23,11 +23,16 @@ def main():
     args = parser.parse_args()
     commands = [[sys.executable, "-m", "scripts.run_suite", "--suite", suite, "--runs", args.runs, "--root", args.root]
                 for suite in ("neural", "baselines", "hybrid")]
-    sources = sorted(Path("src").glob("*.py")) + sorted(Path("scripts").glob("*.py"))
+    sources = [Path(name) for name in (
+        "src/models.py", "src/data.py", "src/training.py", "src/metrics.py",
+        "src/checkpoint.py", "src/reproducibility.py", "src/hybrid.py", "src/shift.py",
+        "scripts/train.py", "scripts/train_baselines.py", "scripts/train_hybrid.py",
+        "scripts/rolling_retrain.py", "scripts/run_suite.py", "scripts/finalize.py",
+    ) if Path(name).is_file()]
     plan = dict(static_suites=["neural", "baselines", "hybrid"], seeds=[42, 43, 44],
                 features=["local", "all"], edges=["real", "shuffled", "none"],
                 hidden=64, dropout=0.3, learning_rate=0.001, max_epochs=200, patience=20,
-                final_test=args.final_test, rolling=args.rolling, runs=args.runs, output=args.output, data_root=args.root,
+                runs=args.runs, data_root=args.root,
                 source_sha256={str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in sources})
     target = Path(args.plan)
     target.parent.mkdir(parents=True,exist_ok=True)
@@ -37,15 +42,16 @@ def main():
     else:
         with target.open("x") as stream:
             json.dump(plan, stream, indent=2)
-    for command in commands:
-        subprocess.run(command + ["--plan-only"], check=True)
-    for command in commands:
-        subprocess.run(command, check=True)
+    if not args.final_test and not args.rolling:
+        for command in commands:
+            subprocess.run(command + ["--plan-only"], check=True)
+        for command in commands:
+            subprocess.run(command, check=True)
     if args.final_test:
         Path(args.output).mkdir(parents=True,exist_ok=True)
         shutil.copy2(target, Path(args.output) / "comparison-plan.json")
         subprocess.run([sys.executable, "-m", "scripts.finalize", "--runs", args.runs,
-                        "--output", args.output, "--device", "cuda", "--final-test"], check=True)
+                        "--output", args.output, "--device", "cuda", "--require-complete", "--final-test"], check=True)
     if args.rolling:
         command = [sys.executable, "-m", "scripts.run_suite", "--suite", "rolling",
                    "--runs", args.output if args.final_test else args.runs + "_rolling_validation", "--root", args.root]

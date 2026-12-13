@@ -30,7 +30,7 @@ hybrid:
 	$(PYTHON) -m scripts.run_suite --suite hybrid --root $(ROOT) --runs $(RUNS) $(FINAL_FLAG)
 
 final:
-	$(PYTHON) -m scripts.finalize --runs $(RUNS) --output final_runs --device $(DEVICE) --final-test
+	$(PYTHON) -m scripts.finalize --runs $(RUNS) --output final_runs --device $(DEVICE) --require-complete --final-test
 
 shift:
 	$(PYTHON) -m scripts.run_suite --suite rolling --models rf gcn --root $(ROOT) --runs $(RUNS) --device $(DEVICE) $(FINAL_FLAG)
@@ -38,9 +38,9 @@ shift:
 plots:
 	$(PYTHON) -m src.plots --runs $(RUNS) --output report/figures
 
-# Safe development reproduction by default. FINAL_TEST=1 explicitly freezes the final plan.
+# Reproduction defaults to validation only; final scoring is a separate reviewed step.
 reproduce: check data
-	$(PYTHON) -m scripts.complete_experiments --root $(ROOT) --runs outputs/reproduction-validation --output outputs/reproduction-final --plan outputs/reproduction-plan.json --final-test --rolling
+	$(PYTHON) -m scripts.complete_experiments --root $(ROOT) --runs outputs/reproduction-validation --output outputs/reproduction-final --plan outputs/reproduction-plan.json
 
 demo:
 	$(PYTHON) -m app.main --runs $(RUNS) --root $(ROOT)

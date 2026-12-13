@@ -1,5 +1,5 @@
 # 42-bitcoin-illicit-detection
-Team 42 — Does the Network Matter? Detecting illicit Bitcoin transactions with graph neural networks under temporal shift.
+Team 42 â€” Does the Network Matter? Detecting illicit Bitcoin transactions with graph neural networks under temporal shift.
 
 ## Data pipeline
 
@@ -25,9 +25,9 @@ all 165 features, including 72 neighborhood aggregates.
 
 ### Temporal protocol
 
-- Training: time steps 1–29.
-- Validation: time steps 30–34.
-- Test: time steps 35–49.
+- Training: time steps 1â€“29.
+- Validation: time steps 30â€“34.
+- Test: time steps 35â€“49.
 
 Each period is returned as a separate graph with local node indices.
 Original transaction IDs are stored in `graph.tx_id`.
@@ -70,16 +70,16 @@ Keep datasets, credentials and generated checkpoints out of Git.
 
 ## Team responsibilities
 
-- Gunel — GCN and MLP baseline; shared data pipeline;
+- Gunel â€” GCN and MLP baseline; shared data pipeline;
   reproducibility setup, including seeds, environment and
   `make reproduce`.
-- Xeyransa — GraphSAGE; Logistic Regression and Random Forest;
+- Xeyransa â€” GraphSAGE; Logistic Regression and Random Forest;
   edge-shuffle ablation.
-- Jale — GAT; feature ablation across all models;
+- Jale â€” GAT; feature ablation across all models;
   calibration using Brier score and ECE.
-- Nazrin — hybrid model; regime-shift and periodic retraining
+- Nazrin â€” hybrid model; regime-shift and periodic retraining
   study; Precision@100 and per-time-step evaluation.
-- All members — validation-based tuning of their own models,
+- All members â€” validation-based tuning of their own models,
   report, slides and mutual code review.
 
 The shared pipeline already provides `shuffle_edges()`.
@@ -100,7 +100,7 @@ results do not describe the corrected 93-feature, undirected protocol.
 These are initial checks, before hyperparameter selection and
 multi-seed experiments. Test metrics have not been computed.
 
-The GCN run resumed from epoch 5 and completed epochs 6–10.
+The GCN run resumed from epoch 5 and completed epochs 6â€“10.
 CPU checks also confirmed identical histories and weights
 between uninterrupted and resumed training.
 
@@ -172,7 +172,7 @@ python -m src.shift --runs runs --output runs/shift_summary.csv
 
 ## Figures and results table
 
-All report figures and the results table (mean ± std over seeds) are built only from run folders.
+All report figures and the results table (mean Â± std over seeds) are built only from run folders.
 Figures whose runs are missing are skipped, so it also works on a partial sweep:
 
 ```bash
@@ -195,13 +195,10 @@ The pinned versions come from the recorded server environment. Optional UI
 dependencies are separate: `python -m pip install -r requirements-demo.txt`.
 No GPU training should run directly inside the Jupyter container.
 
-The Makefile exposes `data`, `baselines`, `sweep`, `shift`, `plots` and
-`reproduce`. Defaults reproduce validation experiments without scoring test.
-`make reproduce DEVICE=cuda` runs the static baselines/neural pipeline inside
-an allocated Slurm job. `make shift` uses development steps 30-34 by default.
-For a deliberately frozen final sweep, pass `FINAL_TEST=1`; do not use that
-flag during model selection. It changes the protocol and requires a new run
-root if an incompatible development run already exists.
+The Makefile exposes `data`, `baselines`, `sweep`, `hybrid`, `final`, `shift`,
+`plots` and `reproduce`. Default reproduction is validation-only, in a separate
+`outputs/reproduction-validation/` directory. Review all seeds before final scoring.
+`make shift` uses development steps 30-34 by default.
 
 Gunel's owned matrix is six MLP runs (two feature sets, three seeds) and
 18 GCN runs (two feature sets, three edge modes, three seeds). Inspect it
@@ -265,27 +262,47 @@ validation thresholds unchanged. This writes to `final_runs/` and does not call
 fit. It fingerprints the source artifacts before test scoring, reuses matching
 completed results, and refuses to repeat an interrupted final attempt silently.
 
-`make reproduce` performs an explicit frozen replay in separate
-`outputs/reproduction-validation/` and `outputs/reproduction-final/` folders.
-This prevents metadata committed to Git (which intentionally excludes weights)
-from being mistaken for resumable checkpoints or overwritten. Run it in a Slurm
-allocation after installing the development dependencies. Replay uses the fixed
-protocol; it is not a new hyperparameter search.
+`make reproduce` runs validation only in `outputs/reproduction-validation/`,
+preserving committed metadata and existing evidence. A final scoring job is a
+separate deliberate action after reviewing every seed, including weak runs.
 
-The complete fixed comparison is submitted with:
+## Staged comparison workflow
 
 ```bash
 mkdir -p logs
-sbatch slurm/full_comparison.sh
+sbatch slurm/full_comparison.sh  # validation only: 90 runs, including GAT
+# Review per-seed validation results; freeze all choices before test.
+sbatch slurm/final_comparison.sh  # score existing checkpoints; no fitting
+# Optional, separate predeclared temporal protocol:
+sbatch slurm/rolling_comparison.sh
 ```
 
-It completes 90 static validation runs (including the existing 24), evaluates
-their frozen checkpoints, and executes 12 separate rolling experiments. The
-rolling rule and all settings are fixed before test is opened. Source hashes
-and the experiment plan are saved in `outputs/comparison-plan.json`; final
-artifacts are separate from development results. The Slurm script stops on an
-error; inspect incomplete outputs before retrying. Static neural training can
-resume, but interrupted rolling experiments require inspection and are not
-automatically restarted. Do not tune from final test results.
+Submit these stages separately, waiting for each preceding stage to complete.
+`make baselines sweep hybrid` is the equivalent validation sequence inside a
+Slurm allocation. `make final` requires the exact complete 90-run matrix; missing,
+incomplete or stray run directories are refused before final scoring. The final
+manifest cannot be extended after test has been opened. Run artifacts must include
+checkpoints; metadata alone is insufficient.
 
+The comparison plan fingerprints training/scoring sources, not plot/table/demo
+files. Stage flags and final output destination do not change that plan. Changes
+to models, data, training, metrics, hybrid or scoring code still require inspection
+and a new evidence location; never overwrite a previously frozen experiment.
+Completed identical final results are reused without re-reading test. Interrupted
+final attempts require inspection; do not delete evidence blindly to bypass this.
 
+## Completed fixed-default experiment — 13 December 2026
+
+Slurm job 135 completed in 22m06s with exit 0:0: 90 static final evaluations and
+12 separate rolling experiments. This was a fixed-default comparison, not a
+completed per-model hyperparameter search. The original job combined the stages;
+the staged scripts above are the corrected workflow for future experiments.
+All seeds, including weak ones, remain part of the reported results.
+
+The 490-file checkpoint/result archive was downloaded and CRC/SHA-256 verified
+locally (`artifacts/team42-final-135.zip`, excluded from Git). Earlier 24-run
+validation evidence is independently backed up. Updated workflow tests do not
+change existing model predictions, thresholds or metric arithmetic. No retraining
+is justified solely by these workflow/documentation changes. A discovered numerical,
+training or evaluation bug must instead be corrected and affected evidence reissued.
+The live demo with final checkpoints remains to be verified.

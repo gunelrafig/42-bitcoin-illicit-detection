@@ -11,5 +11,5 @@ cd "${SLURM_SUBMIT_DIR}"
 source /data/teams/team19/venv/bin/activate
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 PYTHONUNBUFFERED=1
 python -m pytest tests -q
-python -m scripts.complete_experiments --final-test --rolling
-python -m scripts.pack_results --runs final_runs --output "outputs/team42-final-${SLURM_JOB_ID}.zip" --checkpoints
+python -m scripts.complete_experiments
+echo "Validation complete. Review every seed before submitting slurm/final_comparison.sh."
