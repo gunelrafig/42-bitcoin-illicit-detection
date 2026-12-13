@@ -47,6 +47,22 @@ class DemoTests(unittest.TestCase):
                 self.assertEqual(len(service.history()), 2)
                 self.assertEqual(a["results"][0]["run"], str(run.resolve()))
                 self.assertEqual(service.list_samples("unknown"), [str(int(graph.tx_id[2])), str(int(graph.tx_id[5]))])
+                receipt = service.analyze(tx_id, [str(run)])
+                self.assertEqual(receipt['results'][0]['score'], a['results'][0]['score'])
+                self.assertEqual(service.queue_stats()['receipts'], 3)
+                self.assertEqual(service.queue_stats()['reviewed'], 0)
+                updated = service.mark_reviewed(receipt['receipt_id'])
+                self.assertEqual(updated[0][-1], 'reviewed')
+                self.assertEqual(service.queue_stats()['reviewed'], 1)
+                service.mark_reviewed(receipt['receipt_id'])
+                self.assertEqual(service.queue_stats()['reviewed'], 1)
+                fresh = DemoService(root / 'runs', db_path=root / 'demo.sqlite')
+                self.assertEqual(fresh.review_queue()[0][-1], 'reviewed')
+                with self.assertRaises(ValueError):
+                    service.mark_reviewed('not-a-receipt')
+                with self.assertRaises(ValueError):
+                    service.analyze(str(2**80), [str(run)])
+
                 with self.assertRaises(ValueError):
                     service.inspect(tx_id, [str(root / "outside")], "Mobile payment", 50)
 

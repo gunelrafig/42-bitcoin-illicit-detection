@@ -304,3 +304,13 @@ change existing model predictions, thresholds or metric arithmetic. No retrainin
 is justified solely by these workflow/documentation changes. A discovered numerical,
 training or evaluation bug must instead be corrected and affected evidence reissued.
 The live demo with final checkpoints remains to be verified.
+
+
+## Transaction Intelligence workspace
+
+Run `python -m app.main --runs final_runs --root data/elliptic` after installing
+`requirements-demo.txt`. Open http://127.0.0.1:7860. Enter an existing validation
+transaction ID, compare actual checkpoint scores, inspect connections and record
+human review. Amount/channel fields are not required. Dataset labels are revealed
+only on request. The workspace is historical analysis, not a live payment service.
+See `docs/panel-verification-2026-12-13.md` for tested behavior and visual-review limits.

@@ -38,6 +38,11 @@ class DemoService:
             db.execute("""CREATE TABLE IF NOT EXISTS receipts (
                 id TEXT PRIMARY KEY, created_at TEXT, tx_id TEXT, channel TEXT,
                 amount REAL, status TEXT, results TEXT, error TEXT)""")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(receipts)")}
+            if "review_status" not in columns:
+                db.execute("ALTER TABLE receipts ADD COLUMN review_status TEXT NOT NULL DEFAULT 'pending'")
+            if "reviewed_at" not in columns:
+                db.execute("ALTER TABLE receipts ADD COLUMN reviewed_at TEXT")
 
     def list_runs(self):
         """Discover finished static neural/LR/RF runs with a decision threshold."""
@@ -57,7 +62,7 @@ class DemoService:
                 if not artifact.is_file() or not math.isfinite(threshold) or not 0 <= threshold <= 1:
                     continue
                 choices.append({"id": str(run), "model": model, "features": config["features"],
-                                "seed": int(config["seed"]),
+                                "seed": int(config["seed"]), "edge_mode": config.get("edge_mode", "none"),
                                 "label": f"{model.upper()} / {config['features']} / {config.get('edge_mode', 'none')} / seed {config['seed']}"})
             except (OSError, ValueError, KeyError, TypeError):
                 continue
@@ -87,6 +92,8 @@ class DemoService:
             value = int(tx_id)
         except (ValueError, TypeError) as error:
             raise ValueError("Enter an integer Elliptic transaction ID") from error
+        if not 0 <= value <= 2**63 - 1:
+            raise ValueError("Enter a valid transaction ID")
         rows = torch.where(graph.tx_id == value)[0]
         if rows.numel() != 1:
             raise ValueError("Transaction is not in the validation period (steps 30-34)")
@@ -106,7 +113,8 @@ class DemoService:
         config = json.loads((run / "config.json").read_text())
         metrics = json.loads((run / "metrics.json").read_text())
         artifact = run / ("best.pt" if config["model"] in MODELS else "model.joblib")
-        key = (str(run), artifact.stat().st_mtime_ns, (run / "metrics.json").stat().st_mtime_ns)
+        key = (str(run), artifact.stat().st_mtime_ns, (run / "metrics.json").stat().st_mtime_ns,
+               (run / "config.json").stat().st_mtime_ns)
         if key in self._predictions:
             return self._predictions[key], config, metrics, artifact, True
         graph = self._graph(config["features"])
@@ -134,9 +142,8 @@ class DemoService:
 
     @staticmethod
     def _check_config(config, saved):
-        for field in ("model", "features", "seed", "edge_mode"):
-            if config.get(field) != saved.get(field):
-                raise ValueError(f"Checkpoint/config mismatch: {field}")
+        if config != saved:
+            raise ValueError("Checkpoint configuration differs from the selected run")
 
     def _network(self, tx_id):
         from pyvis.network import Network
@@ -148,21 +155,31 @@ class DemoService:
         selected = [center] + [n for n in nearby if n != center][:29]
         keep = set(selected)
         net = Network(height="400px", width="100%", directed=True, cdn_resources="in_line")
-        for row in selected:
+        for position, row in enumerate(selected):
+            angle = 2 * math.pi * max(0, position - 1) / max(1, len(selected) - 1)
             ident = str(int(graph.tx_id[row]))
             net.add_node(ident, label=ident, title=f"Transaction {ident}",
-                         color="#d9a441" if row == center else "#a9bbc7", size=24 if row == center else 14)
+                         color="#172c3e" if row == center else "#62b5a8", size=26 if row == center else 16,
+                         x=0 if row == center else 170 * math.cos(angle),
+                         y=0 if row == center else 170 * math.sin(angle))
         for a, b in graph.edge_index[:, touching].t().tolist():
             if a in keep and b in keep:
                 net.add_edge(str(int(graph.tx_id[a])), str(int(graph.tx_id[b])), color="#8c9ca8")
         net.set_options('{"physics":{"enabled":false},"interaction":{"hover":true}}')
         return net.generate_html()
 
+    def analyze(self, tx_id, run_ids):
+        """Look up an existing transaction and record actual checkpoint inference."""
+        return self.inspect(tx_id, run_ids, "Historical lookup", None)
+
     def inspect(self, tx_id, run_ids, channel, amount):
         """Persist the illustrative receipt, then score actual validation features."""
-        if channel not in {"Mobile payment", "Cash terminal"}:
+        if channel not in {"Mobile payment", "Cash terminal", "Historical lookup"}:
             raise ValueError("Choose a supported illustrative channel")
-        if not math.isfinite(float(amount)) or not 0 < float(amount) <= 1e9:
+        if channel == "Historical lookup":
+            if amount is not None:
+                raise ValueError("Historical lookup does not require an amount")
+        elif amount is None or not math.isfinite(float(amount)) or not 0 < float(amount) <= 1e9:
             raise ValueError("Illustrative amount must be positive and finite")
         ids = list(dict.fromkeys(run_ids))
         if not ids or len(ids) > 2:
@@ -173,9 +190,9 @@ class DemoService:
             receipt = "DEMO-" + uuid.uuid4().hex[:10].upper()
             created = datetime.now(timezone.utc).isoformat(timespec="seconds")
             with closing(sqlite3.connect(self.db_path)) as db, db:
-                db.execute("INSERT INTO receipts VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                           (receipt, created, str(tx_id), channel, float(amount), "received", "[]", None))
-            events = ["Illustrative receipt saved to SQLite", "Selected real validation transaction features"]
+                db.execute("INSERT INTO receipts (id,created_at,tx_id,channel,amount,status,results,error) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                           (receipt, created, str(tx_id), channel, None if amount is None else float(amount), "received", "[]", None))
+            events = ["Transaction lookup recorded", "Existing transaction features and connections loaded"]
             results = []
             try:
                 for run_id in ids:
@@ -199,7 +216,8 @@ class DemoService:
                 raise
             return {"receipt_id": receipt, "tx_id": str(tx_id), "created_at": created, "results": results,
                     "graph_html": graph_html, "events": events,
-                    "source": "Actual checkpoint inference on validation data. Amount/channel are illustrative only."}
+                    "time_step": int(graph.time_step[row]),
+                    "source": "Actual checkpoint inference on historical validation data. No payment is transmitted."}
 
     def history(self):
         rows = []
@@ -209,3 +227,35 @@ class DemoService:
             for result in json.loads(results) or [{"model": "-", "score": None, "decision": status}]:
                 rows.append([ident, created, tx_id, channel, amount, result["model"], result["score"], result["decision"]])
         return rows
+
+
+    def review_queue(self):
+        """Return persisted model decisions and human review state, newest first."""
+        with closing(sqlite3.connect(self.db_path)) as db:
+            receipts = db.execute("SELECT id,created_at,tx_id,results,status,review_status FROM receipts ORDER BY rowid DESC LIMIT 100").fetchall()
+        rows = []
+        for ident, created, tx_id, results, status, review in receipts:
+            for result in json.loads(results) or [{"model": "-", "score": None, "decision": status}]:
+                rows.append([ident, created, tx_id, result["model"], result["score"], result["decision"], review if status == "scored" else status])
+        return rows
+
+    def mark_reviewed(self, receipt_id):
+        """Record a human review action; it never changes the model decision."""
+        with self._lock, closing(sqlite3.connect(self.db_path)) as db, db:
+            row = db.execute("SELECT status FROM receipts WHERE id=?", (str(receipt_id),)).fetchone()
+            if row is None:
+                raise ValueError("Choose an existing receipt from the review queue")
+            if row[0] != "scored":
+                raise ValueError("Only successfully analysed receipts can be marked reviewed")
+            db.execute("UPDATE receipts SET review_status='reviewed',reviewed_at=? WHERE id=? AND review_status='pending'",
+                       (datetime.now(timezone.utc).isoformat(timespec='seconds'), str(receipt_id)))
+        return self.review_queue()
+
+    def queue_stats(self):
+        """Receipt-level counts from the local ledger, never illustrative KPIs."""
+        with closing(sqlite3.connect(self.db_path)) as db:
+            records = db.execute("SELECT results,status,review_status FROM receipts").fetchall()
+        return dict(receipts=len(records),
+                    flagged=sum(status == 'scored' and any(r['score'] >= r['threshold'] for r in json.loads(results))
+                                for results,status,review in records),
+                    reviewed=sum(review == 'reviewed' for results,status,review in records))
