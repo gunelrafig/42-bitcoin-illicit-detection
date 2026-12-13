@@ -45,6 +45,13 @@ class SuiteTests(unittest.TestCase):
         plan = make_plan(self.args(suite="rolling", models=["gcn"], seeds=[42]))
         self.assertTrue(all(row["expected"]["steps"] == "30-34" for row in plan))
 
+    def test_hybrid_plan_covers_sources_and_forest_artifacts(self):
+        plan = make_plan(self.args(suite="hybrid", models=["gcn", "sage", "gat"]))
+        self.assertEqual(len(plan), 18)
+        self.assertTrue(all(row["expected"]["model"] == "hybrid" for row in plan))
+        self.assertTrue(all("--gnn-run" in row["command"] for row in plan))
+        self.assertTrue(all(row["expected"]["edge_mode"] == "real" for row in plan))
+
 
 if __name__ == "__main__":
     unittest.main()

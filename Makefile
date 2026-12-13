@@ -6,7 +6,7 @@ MODELS ?= mlp gcn sage gat
 FINAL_TEST ?= 0
 FINAL_FLAG = $(if $(filter 1,$(FINAL_TEST)),--final-test,)
 
-.PHONY: data check baselines sweep owned shift plots reproduce demo
+.PHONY: data check baselines sweep owned hybrid final shift plots reproduce demo
 
 data:
 	$(PYTHON) -m scripts.prepare_data --root $(ROOT)
@@ -26,6 +26,12 @@ sweep:
 owned:
 	$(PYTHON) -m scripts.run_suite --suite neural --models mlp gcn --root $(ROOT) --runs $(RUNS) --device $(DEVICE) $(FINAL_FLAG)
 
+hybrid:
+	$(PYTHON) -m scripts.run_suite --suite hybrid --root $(ROOT) --runs $(RUNS) $(FINAL_FLAG)
+
+final:
+	$(PYTHON) -m scripts.finalize --runs $(RUNS) --output final_runs --device $(DEVICE) --final-test
+
 shift:
 	$(PYTHON) -m scripts.run_suite --suite rolling --models rf gcn --root $(ROOT) --runs $(RUNS) --device $(DEVICE) $(FINAL_FLAG)
 
@@ -33,7 +39,7 @@ plots:
 	$(PYTHON) -m src.plots --runs $(RUNS) --output report/figures
 
 # Safe development reproduction by default. FINAL_TEST=1 explicitly freezes the final plan.
-reproduce: check data baselines sweep plots
+reproduce: check data baselines sweep hybrid shift plots
 
 demo:
 	$(PYTHON) -m app.main --runs $(RUNS) --root $(ROOT)

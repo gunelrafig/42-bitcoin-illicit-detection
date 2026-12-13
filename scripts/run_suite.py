@@ -6,7 +6,6 @@ No thresholds or hyperparameters are selected from test results.
 """
 
 import argparse
-import csv
 import hashlib
 import json
 import math
@@ -20,22 +19,38 @@ from src.reproducibility import DEFAULT_SEEDS
 def make_plan(args):
     """Return independent commands with fixed settings and stable run names."""
     models = args.models or ({"neural": ["mlp", "gcn", "sage", "gat"],
-                             "baselines": ["lr", "rf"], "rolling": ["rf", "gcn"]}[args.suite])
+                             "baselines": ["lr", "rf"], "rolling": ["rf", "gcn"],
+                             "hybrid": ["gcn", "sage", "gat"]}[args.suite])
     allowed = {"neural": {"mlp", "gcn", "sage", "gat"},
-               "baselines": {"lr", "rf"}, "rolling": {"rf", "gcn", "mlp", "sage", "gat", "lr"}}
+               "baselines": {"lr", "rf"}, "rolling": {"rf", "gcn", "mlp", "sage", "gat", "lr"},
+               "hybrid": {"gcn", "sage", "gat"}}
     if not set(models) <= allowed[args.suite]:
         raise ValueError("Model is not supported by the requested suite")
     plan = []
     for model in models:
         for features in args.features:
             modes = ["real"] if model == "mlp" else ["none"] if model in {"rf", "lr"} else args.edges
-            if args.suite == "rolling":
+            if args.suite in {"rolling", "hybrid"}:
                 modes = ["none"] if model in {"rf", "lr"} else ["real"]
             for mode in modes:
                 for seed in args.seeds:
                     suffix = f"{model}_{features}" + (f"_{mode}" if model not in {"rf", "lr"} else "") + f"_s{seed}"
                     name = ("rolling_" if args.suite == "rolling" else "") + suffix
                     output = Path(args.runs) / name
+                    if args.suite == "hybrid":
+                        gnn_run = Path(args.runs) / suffix
+                        name = "hybrid_" + suffix
+                        output = Path(args.runs) / name
+                        command = [sys.executable, "-m", "scripts.train_hybrid", "--gnn-run", str(gnn_run),
+                                   "--root", args.root, "--output", str(output)]
+                        if args.final_test:
+                            command.append("--final-test")
+                        expected = dict(model="hybrid", gnn_model=model, gnn_run=str(gnn_run),
+                                        features=features, edge_mode=mode, seed=seed, data_root=args.root,
+                                        final_test=args.final_test, n_estimators=100, max_depth=None,
+                                        class_weight="balanced")
+                        plan.append(dict(name=name, output=str(output), command=command, expected=expected))
+                        continue
                     module = "scripts.rolling_retrain" if args.suite == "rolling" else "scripts.train_baselines" if model in {"lr", "rf"} else "scripts.train"
                     command = [sys.executable, "-m", module, "--model", model, "--features", features,
                                "--seed", str(seed), "--root", args.root, "--output", str(output)]
@@ -47,7 +62,7 @@ def make_plan(args):
                         expected.update(edge_mode=mode, max_epochs=args.epochs, patience=args.patience,
                                         hidden=64, dropout=0.3, learning_rate=0.001, class_weighting=True)
                     else:
-                        expected.update(n_estimators=100, max_depth=None, class_weight="balanced")
+                        expected.update(n_estimators=100, max_depth=None, class_weight="balanced", C=1.0)
                     if args.suite == "rolling":
                         steps = "35-49" if args.final_test else "30-34"
                         command += ["--steps", steps]
@@ -74,7 +89,7 @@ def complete(entry):
     if config.get("protocol") == "rolling":
         return bool(metrics.get("windows")) and (output / "per_timestep.csv").is_file()
     split = "test" if config["final_test"] else "validation"
-    artifact = output / ("model.joblib" if config["model"] in {"rf", "lr"} else "best.pt")
+    artifact = output / ("model.joblib" if config["model"] in {"rf", "lr", "hybrid"} else "best.pt")
     block = metrics.get(split, {})
     score = block.get("illicit_f1")
     threshold = metrics.get("threshold")
@@ -85,7 +100,7 @@ def complete(entry):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=["neural", "baselines", "rolling"], default="neural")
+    parser.add_argument("--suite", choices=["neural", "baselines", "rolling", "hybrid"], default="neural")
     parser.add_argument("--models", nargs="+")
     parser.add_argument("--features", nargs="+", choices=["local", "all"], default=["local", "all"])
     parser.add_argument("--edges", nargs="+", choices=["real", "shuffled", "none"], default=["real", "shuffled", "none"])

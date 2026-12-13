@@ -13,11 +13,13 @@ def main():
     root, output = Path(args.runs), Path(args.output)
     if output.exists():
         raise FileExistsError("Choose a new backup filename")
-    allowed = {"config.json", "metrics.json", "per_timestep.csv"}
+    allowed = {"config.json", "metrics.json", "per_timestep.csv", "source.json"}
     if args.checkpoints:
         allowed |= {"best.pt", "model.joblib"}
     paths = sorted(p for p in root.glob("*/*") if p.is_file() and p.name in allowed)
     paths += sorted((root / "manifests").glob("*.json"))
+    paths += [root / name for name in ("frozen.json", "comparison-plan.json", "shift_summary.csv")
+              if (root / name).is_file()]
     if not paths:
         raise FileNotFoundError("No run artifacts found")
     output.parent.mkdir(parents=True, exist_ok=True)
