@@ -1,4 +1,5 @@
 .venv/
+.demo-venv/
 venv/
 __pycache__/
 *.py[cod]
@@ -26,3 +27,8 @@ runs/**/*.pt
 runs/**/*.joblib
 runs/**/*.tmp
 runs/**/*.log
+
+# Demo receipt ledgers and local snapshot provenance are not source artifacts.
+*.sqlite
+*.sqlite-journal
+SOURCE_REVISION.json

@@ -178,3 +178,78 @@ Figures whose runs are missing are skipped, so it also works on a partial sweep:
 ```bash
 python -m src.plots --runs runs --output report/figures
 ```
+
+## Reproduction and owned training suite
+
+Install the Academy CUDA build before the lean core requirements:
+
+```bash
+python -m pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
+make check
+make data
+```
+
+The pinned versions come from the recorded server environment. Optional UI
+dependencies are separate: `python -m pip install -r requirements-demo.txt`.
+No GPU training should run directly inside the Jupyter container.
+
+The Makefile exposes `data`, `baselines`, `sweep`, `shift`, `plots` and
+`reproduce`. Defaults reproduce validation experiments without scoring test.
+`make reproduce DEVICE=cuda` runs the static baselines/neural pipeline inside
+an allocated Slurm job. `make shift` uses development steps 30-34 by default.
+For a deliberately frozen final sweep, pass `FINAL_TEST=1`; do not use that
+flag during model selection. It changes the protocol and requires a new run
+root if an incompatible development run already exists.
+
+Gunel's owned matrix is six MLP runs (two feature sets, three seeds) and
+18 GCN runs (two feature sets, three edge modes, three seeds). Inspect it
+without training:
+
+```bash
+python -m scripts.run_suite --suite neural --models mlp gcn --plan-only
+mkdir -p logs
+squeue --me
+sbatch slurm/owned_sweep.sh
+```
+
+The batch script defaults to validation only. Final frozen runs require
+explicit `sbatch --export=ALL,FINAL_TEST=1,RUNS=final_runs slurm/owned_sweep.sh`.
+Prefer a flat dedicated run root, for example `RUNS=final_runs`, when plotting
+that suite by itself. One job bundles the matrix, keeping to the team's
+single-fast-slice rule. Coordinate shared GPU use before submitting.
+The runner saves an immutable plan manifest, reuses complete matching runs,
+and resumes interrupted neural runs from `latest.pt`. It rejects incompatible
+folders instead of overwriting them. Existing test results are not recomputed.
+
+Run metadata can be backed up without checkpoints or raw data:
+
+```bash
+python -m scripts.pack_results --runs runs --output outputs/results-metadata.zip
+```
+
+Add `--checkpoints` for an off-server model backup. Keep that archive out of Git.
+Commit only run configs, metrics, per-time-step CSVs and plan manifests.
+
+## Transaction review demo
+
+```bash
+python -m pip install -r requirements-demo.txt
+python -m app.main --runs runs --root data/elliptic --host 127.0.0.1 --port 7860
+```
+
+The UI starts even without artifacts, showing an explicit empty state.
+Finished static neural/LR/RF run folders must contain config.json,
+metrics.json with a validation threshold, and best.pt or model.joblib.
+Only trusted project checkpoints are accepted; joblib uses pickle.
+The demo loads validation steps 30-34 only and never downloads data itself.
+It scores the full prepared validation graph, then displays a limited local
+neighbourhood. Ground-truth labels are revealed separately after prediction.
+First inference and reused prediction caches are labelled separately.
+
+Mobile-payment and cash-terminal controls illustrate intake into a local
+SQLite ledger. They do not transmit a payment. Their illustrative amount
+and channel never enter the Bitcoin model, and the score is not presented
+as a calibrated probability of criminal activity. This is a research demo,
+not a live bank or Bitcoin integration. Do not expose it publicly.

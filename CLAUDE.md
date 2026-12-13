@@ -111,7 +111,9 @@ team-42/
 
 These are the agreed interfaces. The shared training path supports `N_LOCAL_FEATURES`,
 `prepare_edges`, `predict_labelled`, `return_emb`, class weights by default, `--final-test`
-and `config.json`. GAT and the remaining experiment modules are still being added by their owners.
+and `config.json`. GAT, hybrid, rolling-retrain and calibration modules are available.
+`app/` provides the validation-only checkpoint demo. `make` targets and pinned
+core/demo/development requirements are provided for reproducible execution.
 
 - Training command (neural models):
   `python -m scripts.train --model {mlp,gcn,sage,gat} --features {local,all} --edges {real,shuffled,none} --seed N --output runs/<name>`
@@ -128,7 +130,7 @@ and `config.json`. GAT and the remaining experiment modules are still being adde
 - `src.training.predict_labelled(model, graph)` returns labels, illicit probabilities and time steps of labelled nodes;
   every script passes these to `src.metrics` so all models are scored by the same code.
 
-## 8. Commands (Makefile not written yet; owner: Gunel)
+## 8. Commands (owner: Gunel)
 
 ```
 make data        # download/prepare Elliptic into data/ (not committed)

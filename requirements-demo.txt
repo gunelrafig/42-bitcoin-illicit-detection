@@ -1,0 +1,3 @@
+# Optional UI; install after the core project requirements.
+gradio==6.33.0
+pyvis==0.3.2
