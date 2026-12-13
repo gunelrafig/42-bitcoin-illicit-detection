@@ -1,0 +1,39 @@
+PYTHON ?= python
+RUNS ?= runs
+ROOT ?= data/elliptic
+DEVICE ?= cuda
+MODELS ?= mlp gcn sage gat
+FINAL_TEST ?= 0
+FINAL_FLAG = $(if $(filter 1,$(FINAL_TEST)),--final-test,)
+
+.PHONY: data check baselines sweep owned shift plots reproduce demo
+
+data:
+	$(PYTHON) -m scripts.prepare_data --root $(ROOT)
+
+check:
+	$(PYTHON) -m scripts.check_interfaces
+	$(PYTHON) -m scripts.check_training
+	$(PYTHON) -m scripts.check_shift
+	$(PYTHON) -m pytest tests -q
+
+baselines:
+	$(PYTHON) -m scripts.run_suite --suite baselines --root $(ROOT) --runs $(RUNS) --device cpu $(FINAL_FLAG)
+
+sweep:
+	$(PYTHON) -m scripts.run_suite --suite neural --models $(MODELS) --root $(ROOT) --runs $(RUNS) --device $(DEVICE) $(FINAL_FLAG)
+
+owned:
+	$(PYTHON) -m scripts.run_suite --suite neural --models mlp gcn --root $(ROOT) --runs $(RUNS) --device $(DEVICE) $(FINAL_FLAG)
+
+shift:
+	$(PYTHON) -m scripts.run_suite --suite rolling --models rf gcn --root $(ROOT) --runs $(RUNS) --device $(DEVICE) $(FINAL_FLAG)
+
+plots:
+	$(PYTHON) -m src.plots --runs $(RUNS) --output report/figures
+
+# Safe development reproduction by default. FINAL_TEST=1 explicitly freezes the final plan.
+reproduce: check data baselines sweep plots
+
+demo:
+	$(PYTHON) -m app.main --runs $(RUNS) --root $(ROOT)
