@@ -14,3 +14,4 @@ python -m pytest tests -q
 python -m scripts.run_suite --suite rolling --runs final_runs --final-test
 python -m src.shift --runs final_runs --output final_runs/shift_summary.csv
 python -m src.plots --runs final_runs --output report/figures
+python -m scripts.pack_results --runs final_runs --output "outputs/team42-rolling-${SLURM_JOB_ID}.zip" --checkpoints

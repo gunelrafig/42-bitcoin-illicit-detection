@@ -10,9 +10,11 @@ source /data/teams/team19/venv/bin/activate
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 
-# Opt in explicitly with sbatch --export=ALL,FINAL_TEST=1 ... for the final frozen suite.
-extra=()
-if [[ "${FINAL_TEST:-0}" == "1" ]]; then extra+=(--final-test); fi
+# Owned training is validation-only; final scoring uses the complete team matrix.
+if [[ "${FINAL_TEST:-0}" == "1" ]]; then
+    echo "Use slurm/final_comparison.sh after reviewing the complete validation matrix." >&2
+    exit 2
+fi
 python -m scripts.run_suite --suite neural --models mlp gcn \
-    --root "${DATA_ROOT:-data/elliptic}" --runs "${RUNS:-runs}" --device cuda "${extra[@]}"
+    --root "${DATA_ROOT:-data/elliptic}" --runs "${RUNS:-runs}" --device cuda
 python -m src.plots --runs "${RUNS:-runs}" --output report/figures

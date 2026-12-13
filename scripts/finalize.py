@@ -102,7 +102,7 @@ def score_frozen(entry, output, device="cpu"):
 
 
 
-def validate_matrix(runs):
+def validate_matrix(runs, root="data/elliptic"):
     """Require exactly the declared 90 validation runs, with no stray run folders."""
     from argparse import Namespace
     from scripts.run_suite import make_plan, complete
@@ -110,14 +110,12 @@ def validate_matrix(runs):
     for suite in ("neural", "baselines", "hybrid"):
         planned += make_plan(Namespace(suite=suite, models=None, features=["local", "all"],
             edges=["real", "shuffled", "none"], seeds=[42, 43, 44], runs=str(runs),
-            root="unused", final_test=False, device="cpu", epochs=200, patience=20))
+            root=root, final_test=False, device="cpu", epochs=200, patience=20))
     expected = {entry["name"] for entry in planned}
     actual = {p.name for p in Path(runs).iterdir() if p.is_dir() and p.name != "manifests"}
     if actual != expected:
         raise ValueError(f"Validation matrix mismatch: missing={sorted(expected-actual)}, stray={sorted(actual-expected)}")
     for entry in planned:
-        config = json.loads((Path(entry["output"]) / "config.json").read_text())
-        entry["expected"]["data_root"] = config["data_root"]
         if not complete(entry):
             raise ValueError(f"Incomplete validation run: {entry['name']}")
 
@@ -127,13 +125,14 @@ def main():
     parser.add_argument("--runs", default="runs")
     parser.add_argument("--output", default="final_runs")
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
+    parser.add_argument("--root", default="data/elliptic")
     parser.add_argument("--require-complete", action="store_true")
     parser.add_argument("--final-test", action="store_true", required=True)
     args = parser.parse_args()
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA scoring requires a Slurm allocation")
     if args.require_complete:
-        validate_matrix(args.runs)
+        validate_matrix(args.runs, args.root)
     output = Path(args.output)
     manifest = output / "frozen.json"
     entries = [evidence(p.parent) for p in sorted(Path(args.runs).glob("*/metrics.json"))

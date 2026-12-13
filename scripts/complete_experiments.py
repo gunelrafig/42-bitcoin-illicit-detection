@@ -19,9 +19,10 @@ def main():
     parser.add_argument("--runs", default="runs")
     parser.add_argument("--output", default="final_runs")
     parser.add_argument("--root", default="data/elliptic")
+    parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
     parser.add_argument("--plan", default="outputs/comparison-plan.json")
     args = parser.parse_args()
-    commands = [[sys.executable, "-m", "scripts.run_suite", "--suite", suite, "--runs", args.runs, "--root", args.root]
+    commands = [[sys.executable, "-m", "scripts.run_suite", "--suite", suite, "--runs", args.runs, "--root", args.root, "--device", args.device]
                 for suite in ("neural", "baselines", "hybrid")]
     sources = [Path(name) for name in (
         "src/models.py", "src/data.py", "src/training.py", "src/metrics.py",
@@ -51,10 +52,10 @@ def main():
         Path(args.output).mkdir(parents=True,exist_ok=True)
         shutil.copy2(target, Path(args.output) / "comparison-plan.json")
         subprocess.run([sys.executable, "-m", "scripts.finalize", "--runs", args.runs,
-                        "--output", args.output, "--device", "cuda", "--require-complete", "--final-test"], check=True)
+                        "--output", args.output, "--device", args.device, "--root", args.root, "--require-complete", "--final-test"], check=True)
     if args.rolling:
         command = [sys.executable, "-m", "scripts.run_suite", "--suite", "rolling",
-                   "--runs", args.output if args.final_test else args.runs + "_rolling_validation", "--root", args.root]
+                   "--runs", args.output if args.final_test else args.runs + "_rolling_validation", "--root", args.root, "--device", args.device]
         if args.final_test:
             command.append("--final-test")
         subprocess.run(command, check=True)

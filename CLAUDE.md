@@ -52,7 +52,9 @@ A negative answer ("the graph does not help") is a valid, reportable result. Nev
   random baseline (illicit share among labelled test nodes). Per-step version uses P@20 (`src.metrics.PER_STEP_K`).
 - **Rolling retrain** (Nazrin's module, `src/shift.py`) is a separate, clearly labelled protocol. To score test step t
   (35–49): train on steps 1…t−6; early-stop and choose the threshold (`select_threshold`) on the window t−5…t−1;
-  score step t once. At t = 35 this is exactly the static split, so the first rolling result must match the static one.
+  score step t once. At t = 35 this is exactly the static split, so the first rolling run uses the same split and settings as the static run.
+  Seed control alone does not guarantee bitwise equality in GPU graph training;
+  record observed numerical differences rather than promising exact equality.
   A step is never trained, early-stopped or thresholded on its own labels. Report PR-AUC and P@k next to F1 (few
   illicit cases after step 43 make the threshold noisy). New labels reach training 5 steps late: state this as a
   limitation. Report it in its own table, never mixed with the static result. Only `src/shift.py` uses this rule.

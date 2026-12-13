@@ -1,5 +1,5 @@
 # 42-bitcoin-illicit-detection
-Team 42 â€” Does the Network Matter? Detecting illicit Bitcoin transactions with graph neural networks under temporal shift.
+Team 42 — Does the Network Matter? Detecting illicit Bitcoin transactions with graph neural networks under temporal shift.
 
 ## Data pipeline
 
@@ -25,9 +25,9 @@ all 165 features, including 72 neighborhood aggregates.
 
 ### Temporal protocol
 
-- Training: time steps 1â€“29.
-- Validation: time steps 30â€“34.
-- Test: time steps 35â€“49.
+- Training: time steps 1–29.
+- Validation: time steps 30–34.
+- Test: time steps 35–49.
 
 Each period is returned as a separate graph with local node indices.
 Original transaction IDs are stored in `graph.tx_id`.
@@ -70,16 +70,16 @@ Keep datasets, credentials and generated checkpoints out of Git.
 
 ## Team responsibilities
 
-- Gunel â€” GCN and MLP baseline; shared data pipeline;
+- Gunel — GCN and MLP baseline; shared data pipeline;
   reproducibility setup, including seeds, environment and
   `make reproduce`.
-- Xeyransa â€” GraphSAGE; Logistic Regression and Random Forest;
+- Xeyransa — GraphSAGE; Logistic Regression and Random Forest;
   edge-shuffle ablation.
-- Jale â€” GAT; feature ablation across all models;
+- Jale — GAT; feature ablation across all models;
   calibration using Brier score and ECE.
-- Nazrin â€” hybrid model; regime-shift and periodic retraining
+- Nazrin — hybrid model; regime-shift and periodic retraining
   study; Precision@100 and per-time-step evaluation.
-- All members â€” validation-based tuning of their own models,
+- All members: model ownership and interpretation; the completed comparison uses shared fixed defaults;
   report, slides and mutual code review.
 
 The shared pipeline already provides `shuffle_edges()`.
@@ -100,7 +100,7 @@ results do not describe the corrected 93-feature, undirected protocol.
 These are initial checks, before hyperparameter selection and
 multi-seed experiments. Test metrics have not been computed.
 
-The GCN run resumed from epoch 5 and completed epochs 6â€“10.
+The GCN run resumed from epoch 5 and completed epochs 6–10.
 CPU checks also confirmed identical histories and weights
 between uninterrupted and resumed training.
 
@@ -128,9 +128,8 @@ and writes `config.json`, `metrics.json` and `per_timestep.csv`.
 `predict_labelled` excludes unknown labels from evaluation. All neural
 models expose `return_emb=True` for pre-dropout hidden embeddings.
 
-Add `--final-test` only for the final sweep after model selection is frozen.
-It loads the test graph on CPU, scores it after fitting, and applies the
-validation threshold unchanged. The flag is recorded in the run config.
+Use `make final` after validation review to score the frozen checkpoints without
+refitting. Do not add `--final-test` to static training commands in this workflow.
 Use synthetic checks during development rather than scoring real test labels.
 
 Start corrected local-feature experiments in new output directories.
@@ -161,7 +160,7 @@ Hybrid (GNN embeddings + Random Forest): train the GNN first with
 `scripts.train`, then reuse its run folder. Compare with RF on features alone.
 
 ```bash
-python -m scripts.train_hybrid --gnn-run runs/gcn_local_real_s42 --final-test --output runs/hybrid_gcn_local_real_s42
+python -m scripts.train_hybrid --gnn-run runs/gcn_local_real_s42 --output runs/hybrid_gcn_local_real_s42
 ```
 
 Before/after the step-43 shutdown for every run with test rows:
@@ -172,7 +171,7 @@ python -m src.shift --runs runs --output runs/shift_summary.csv
 
 ## Figures and results table
 
-All report figures and the results table (mean Â± std over seeds) are built only from run folders.
+All report figures and the results table (mean ± std over seeds) are built only from run folders.
 Figures whose runs are missing are skipped, so it also works on a partial sweep:
 
 ```bash
@@ -211,10 +210,9 @@ squeue --me
 sbatch slurm/owned_sweep.sh
 ```
 
-The batch script defaults to validation only. Final frozen runs require
-explicit `sbatch --export=ALL,FINAL_TEST=1,RUNS=final_runs slurm/owned_sweep.sh`.
-Prefer a flat dedicated run root, for example `RUNS=final_runs`, when plotting
-that suite by itself. One job bundles the matrix, keeping to the team's
+The owned batch script runs validation only. Complete the full team matrix
+and use `slurm/final_comparison.sh` for final scoring after review.
+One job bundles the owned matrix, keeping to the team's
 single-fast-slice rule. Coordinate shared GPU use before submitting.
 The runner saves an immutable plan manifest, reuses complete matching runs,
 and resumes interrupted neural runs from `latest.pt`. It rejects incompatible

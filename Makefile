@@ -18,19 +18,19 @@ check:
 	$(PYTHON) -m pytest tests -q
 
 baselines:
-	$(PYTHON) -m scripts.run_suite --suite baselines --root $(ROOT) --runs $(RUNS) --device cpu $(FINAL_FLAG)
+	$(PYTHON) -m scripts.run_suite --suite baselines --root $(ROOT) --runs $(RUNS) --device cpu
 
 sweep:
-	$(PYTHON) -m scripts.run_suite --suite neural --models $(MODELS) --root $(ROOT) --runs $(RUNS) --device $(DEVICE) $(FINAL_FLAG)
+	$(PYTHON) -m scripts.run_suite --suite neural --models $(MODELS) --root $(ROOT) --runs $(RUNS) --device $(DEVICE)
 
 owned:
-	$(PYTHON) -m scripts.run_suite --suite neural --models mlp gcn --root $(ROOT) --runs $(RUNS) --device $(DEVICE) $(FINAL_FLAG)
+	$(PYTHON) -m scripts.run_suite --suite neural --models mlp gcn --root $(ROOT) --runs $(RUNS) --device $(DEVICE)
 
 hybrid:
-	$(PYTHON) -m scripts.run_suite --suite hybrid --root $(ROOT) --runs $(RUNS) $(FINAL_FLAG)
+	$(PYTHON) -m scripts.run_suite --suite hybrid --root $(ROOT) --runs $(RUNS)
 
 final:
-	$(PYTHON) -m scripts.finalize --runs $(RUNS) --output final_runs --device $(DEVICE) --require-complete --final-test
+	$(PYTHON) -m scripts.finalize --runs $(RUNS) --output final_runs --device $(DEVICE) --root $(ROOT) --require-complete --final-test
 
 shift:
 	$(PYTHON) -m scripts.run_suite --suite rolling --models rf gcn --root $(ROOT) --runs $(RUNS) --device $(DEVICE) $(FINAL_FLAG)
@@ -40,7 +40,7 @@ plots:
 
 # Reproduction defaults to validation only; final scoring is a separate reviewed step.
 reproduce: check data
-	$(PYTHON) -m scripts.complete_experiments --root $(ROOT) --runs outputs/reproduction-validation --output outputs/reproduction-final --plan outputs/reproduction-plan.json
+	$(PYTHON) -m scripts.complete_experiments --root $(ROOT) --runs outputs/reproduction-validation --output outputs/reproduction-final --plan outputs/reproduction-plan.json --device $(DEVICE)
 
 demo:
 	$(PYTHON) -m app.main --runs $(RUNS) --root $(ROOT)

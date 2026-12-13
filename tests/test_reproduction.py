@@ -58,3 +58,40 @@ def test_final_matrix_rejects_stray_and_missing_runs(tmp_path):
     (tmp_path / 'stray').mkdir()
     with pytest.raises(ValueError, match='Validation matrix mismatch'):
         validate_matrix(tmp_path)
+
+
+def test_device_and_root_reach_all_execution_stages(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    calls = []
+    monkeypatch.setattr('scripts.complete_experiments.subprocess.run', lambda command, **kwargs: calls.append(command))
+    monkeypatch.setattr(sys, 'argv', ['complete_experiments', '--root', 'synthetic', '--device', 'cpu'])
+    main()
+    monkeypatch.setattr(sys, 'argv', ['complete_experiments', '--root', 'synthetic', '--device', 'cpu', '--final-test'])
+    main()
+    for command in calls:
+        if 'scripts.run_suite' in command or 'scripts.finalize' in command:
+            assert command[command.index('--device') + 1] == 'cpu'
+            assert command[command.index('--root') + 1] == 'synthetic'
+
+
+def test_complete_matrix_rejects_mixed_dataset_root(tmp_path):
+    import json
+    import pytest
+    from argparse import Namespace
+    from scripts.run_suite import make_plan
+    from scripts.finalize import validate_matrix
+    for suite in ('neural', 'baselines', 'hybrid'):
+        entries = make_plan(Namespace(suite=suite, models=None, features=['local', 'all'],
+            edges=['real', 'shuffled', 'none'], seeds=[42, 43, 44], runs=str(tmp_path),
+            root='synthetic', final_test=False, device='cpu', epochs=200, patience=20))
+        for entry in entries:
+            folder = Path(entry['output'])
+            folder.mkdir()
+            (folder/'config.json').write_text(json.dumps(entry['expected']))
+            (folder/'metrics.json').write_text(json.dumps({'validation': {'illicit_f1': 0.5}, 'threshold': 0.5}))
+            (folder/'per_timestep.csv').write_text('split,step\nvalidation,30\n')
+            artifact = 'model.joblib' if entry['expected']['model'] in {'lr', 'rf', 'hybrid'} else 'best.pt'
+            (folder/artifact).write_bytes(b'presence-only; estimator loading is tested separately')
+    validate_matrix(tmp_path, 'synthetic')
+    with pytest.raises(ValueError, match='Incompatible existing run'):
+        validate_matrix(tmp_path, 'different-data')
