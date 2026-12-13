@@ -39,7 +39,8 @@ plots:
 	$(PYTHON) -m src.plots --runs $(RUNS) --output report/figures
 
 # Safe development reproduction by default. FINAL_TEST=1 explicitly freezes the final plan.
-reproduce: check data baselines sweep hybrid shift plots
+reproduce: check data
+	$(PYTHON) -m scripts.complete_experiments --root $(ROOT) --runs outputs/reproduction-validation --output outputs/reproduction-final --plan outputs/reproduction-plan.json --final-test --rolling
 
 demo:
 	$(PYTHON) -m app.main --runs $(RUNS) --root $(ROOT)

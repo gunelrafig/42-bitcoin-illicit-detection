@@ -253,6 +253,7 @@ SQLite ledger. They do not transmit a payment. Their illustrative amount
 and channel never enter the Bitcoin model, and the score is not presented
 as a calibrated probability of criminal activity. This is a research demo,
 not a live bank or Bitcoin integration. Do not expose it publicly.
+
 ## Frozen comparison without repeated fitting
 
 `scripts.run_suite` now covers neural, baseline, hybrid and rolling suites.
@@ -263,6 +264,13 @@ Use `make final` to evaluate existing static checkpoints on test, keeping their
 validation thresholds unchanged. This writes to `final_runs/` and does not call
 fit. It fingerprints the source artifacts before test scoring, reuses matching
 completed results, and refuses to repeat an interrupted final attempt silently.
+
+`make reproduce` performs an explicit frozen replay in separate
+`outputs/reproduction-validation/` and `outputs/reproduction-final/` folders.
+This prevents metadata committed to Git (which intentionally excludes weights)
+from being mistaken for resumable checkpoints or overwritten. Run it in a Slurm
+allocation after installing the development dependencies. Replay uses the fixed
+protocol; it is not a new hyperparameter search.
 
 The complete fixed comparison is submitted with:
 
