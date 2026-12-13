@@ -14,7 +14,8 @@ from src.models import MLP
 class DemoTests(unittest.TestCase):
     def test_empty_state(self):
         with tempfile.TemporaryDirectory() as directory:
-            service = DemoService(Path(directory) / "runs", db_path=Path(directory) / "demo.sqlite")
+            service = DemoService(Path(directory) / "runs", data_root=Path(directory) / "missing_data",
+                                  db_path=Path(directory) / "demo.sqlite")
             self.assertEqual(service.list_runs(), [])
             self.assertEqual(service.history(), [])
             with self.assertRaises(FileNotFoundError):

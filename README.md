@@ -253,3 +253,31 @@ SQLite ledger. They do not transmit a payment. Their illustrative amount
 and channel never enter the Bitcoin model, and the score is not presented
 as a calibrated probability of criminal activity. This is a research demo,
 not a live bank or Bitcoin integration. Do not expose it publicly.
+## Frozen comparison without repeated fitting
+
+`scripts.run_suite` now covers neural, baseline, hybrid and rolling suites.
+The hybrid suite uses the real-edge GCN/SAGE/GAT checkpoints for both feature
+sets and all three seeds. Matching completed validation runs are reused.
+
+Use `make final` to evaluate existing static checkpoints on test, keeping their
+validation thresholds unchanged. This writes to `final_runs/` and does not call
+fit. It fingerprints the source artifacts before test scoring, reuses matching
+completed results, and refuses to repeat an interrupted final attempt silently.
+
+The complete fixed comparison is submitted with:
+
+```bash
+mkdir -p logs
+sbatch slurm/full_comparison.sh
+```
+
+It completes 90 static validation runs (including the existing 24), evaluates
+their frozen checkpoints, and executes 12 separate rolling experiments. The
+rolling rule and all settings are fixed before test is opened. Source hashes
+and the experiment plan are saved in `outputs/comparison-plan.json`; final
+artifacts are separate from development results. The Slurm script stops on an
+error; inspect incomplete outputs before retrying. Static neural training can
+resume, but interrupted rolling experiments require inspection and are not
+automatically restarted. Do not tune from final test results.
+
+
