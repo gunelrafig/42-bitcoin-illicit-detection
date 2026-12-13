@@ -1,11 +1,11 @@
-# MLP and GCN validation suite â€” 13 December 2026
+# MLP and GCN validation suite — 13 December 2026
 
 Source model/data code: main revision `b2be0b29d2b7f2b90058961449969ff926ed80de`.
 Execution: Academy Slurm job **129**, A100 MIG 2g.20gb, **COMPLETED**, elapsed **00:03:58**, exit **0:0**.
 
 All 24 runs completed: seeds 42, 43, 44; local 93 or all 165 features; MLP feature-only, and GCN real/shuffled/none edge modes. Fixed settings: hidden width 64, dropout 0.3, Adam learning rate 0.001, maximum 200 epochs, patience 20, inverse-frequency training class weights. Best checkpoint uses validation F1 with validation loss as tie-breaker; the decision threshold is selected on validation.
 
-Training steps: 1â€“29. Validation steps: 30â€“34. **No test metrics were computed.** These results do not establish which model generalizes best to the held-out future period.
+Training steps: 1–29. Validation steps: 30–34. **No test metrics were computed.** These results do not establish which model generalizes best to the held-out future period.
 
 ## Validation illicit F1
 
@@ -34,12 +34,12 @@ Server repository: `/data/teams/team19/42-bitcoin-illicit-detection`.
 - `runs/manifests/neural-ac6b257c7f13.json`: pre-execution 24-run plan.
 - `report/figures/training_curves.png`: generated training curves. The plotting code correctly skipped test-only figures because test results do not exist.
 - `logs/team42-owned-129.out`: execution log.
-- `outputs/team42-owned-validation.zip`: 97 packaged artifacts, including best checkpoints and metadata. Raw data are excluded. This archive remains on the server; an independent downloaded backup has not yet been verified.
+- `outputs/team42-owned-validation.zip`: 97 packaged artifacts, including best checkpoints and metadata. Raw data are excluded. An independent local copy in `artifacts/team42-owned-validation.zip` was downloaded and passed ZIP integrity validation; its SHA-256 is saved alongside it. Checkpoint archives are excluded from Git.
 
 ## Verification and next step
 
 Server: compilation, data/shuffle preparation, model interfaces, uninterrupted/resumed training, shift-window checks, and three suite regression checks passed. Local: 11 pytest checks passed (two dependency deprecation warnings).
 
-The demo implementation is saved on the GitHub branch and locally; successful end-to-end scoring with the newly trained server checkpoints has not yet been verified. Browser upload/download automation failed, so do not describe the live demo or an off-server checkpoint backup as complete.
+The demo implementation is saved on the GitHub branch and locally; successful end-to-end scoring with the newly trained server checkpoints has not yet been verified. Earlier browser transfers failed; the independent validation checkpoint backup was subsequently completed through the authenticated server API. Do not describe the live demo as verified yet.
 
 Agree the final comparison protocol with the team, preserve these validation runs, and perform frozen test evaluation separately. Do not select settings from test performance or mix validation and final-test output directories.

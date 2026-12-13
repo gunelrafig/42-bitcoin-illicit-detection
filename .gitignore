@@ -32,6 +32,7 @@ runs/**/*.log
 *.sqlite
 *.sqlite-journal
 SOURCE_REVISION.json
+artifacts/
 final_runs/**/*.pt
 final_runs/**/*.joblib
 final_runs/**/*.tmp
