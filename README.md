@@ -79,7 +79,7 @@ Keep datasets, credentials and generated checkpoints out of Git.
   calibration using Brier score and ECE.
 - Nazrin — hybrid model; regime-shift and periodic retraining
   study; Precision@100 and per-time-step evaluation.
-- All members — validation-based tuning of their own models,
+- All members: model ownership and interpretation; the completed comparison uses shared fixed defaults;
   report, slides and mutual code review.
 
 The shared pipeline already provides `shuffle_edges()`.
@@ -128,9 +128,8 @@ and writes `config.json`, `metrics.json` and `per_timestep.csv`.
 `predict_labelled` excludes unknown labels from evaluation. All neural
 models expose `return_emb=True` for pre-dropout hidden embeddings.
 
-Add `--final-test` only for the final sweep after model selection is frozen.
-It loads the test graph on CPU, scores it after fitting, and applies the
-validation threshold unchanged. The flag is recorded in the run config.
+Use `make final` after validation review to score the frozen checkpoints without
+refitting. Do not add `--final-test` to static training commands in this workflow.
 Use synthetic checks during development rather than scoring real test labels.
 
 Start corrected local-feature experiments in new output directories.
@@ -161,7 +160,7 @@ Hybrid (GNN embeddings + Random Forest): train the GNN first with
 `scripts.train`, then reuse its run folder. Compare with RF on features alone.
 
 ```bash
-python -m scripts.train_hybrid --gnn-run runs/gcn_local_real_s42 --final-test --output runs/hybrid_gcn_local_real_s42
+python -m scripts.train_hybrid --gnn-run runs/gcn_local_real_s42 --output runs/hybrid_gcn_local_real_s42
 ```
 
 Before/after the step-43 shutdown for every run with test rows:
@@ -178,3 +177,146 @@ Figures whose runs are missing are skipped, so it also works on a partial sweep:
 ```bash
 python -m src.plots --runs runs --output report/figures
 ```
+
+## Reproduction and owned training suite
+
+Install the Academy CUDA build before the lean core requirements:
+
+```bash
+python -m pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
+make check
+make data
+```
+
+The pinned versions come from the recorded server environment. Optional UI
+dependencies are separate: `python -m pip install -r requirements-demo.txt`.
+No GPU training should run directly inside the Jupyter container.
+
+The Makefile exposes `data`, `baselines`, `sweep`, `hybrid`, `final`, `shift`,
+`plots` and `reproduce`. Default reproduction is validation-only, in a separate
+`outputs/reproduction-validation/` directory. Review all seeds before final scoring.
+`make shift` uses development steps 30-34 by default.
+
+Gunel's owned matrix is six MLP runs (two feature sets, three seeds) and
+18 GCN runs (two feature sets, three edge modes, three seeds). Inspect it
+without training:
+
+```bash
+python -m scripts.run_suite --suite neural --models mlp gcn --plan-only
+mkdir -p logs
+squeue --me
+sbatch slurm/owned_sweep.sh
+```
+
+The owned batch script runs validation only. Complete the full team matrix
+and use `slurm/final_comparison.sh` for final scoring after review.
+One job bundles the owned matrix, keeping to the team's
+single-fast-slice rule. Coordinate shared GPU use before submitting.
+The runner saves an immutable plan manifest, reuses complete matching runs,
+and resumes interrupted neural runs from `latest.pt`. It rejects incompatible
+folders instead of overwriting them. Existing test results are not recomputed.
+
+Run metadata can be backed up without checkpoints or raw data:
+
+```bash
+python -m scripts.pack_results --runs runs --output outputs/results-metadata.zip
+```
+
+Add `--checkpoints` for an off-server model backup. Keep that archive out of Git.
+Commit only run configs, metrics, per-time-step CSVs and plan manifests.
+
+## Transaction review demo
+
+```bash
+python -m pip install -r requirements-demo.txt
+python -m app.main --runs runs --root data/elliptic --host 127.0.0.1 --port 7860
+```
+
+The UI starts even without artifacts, showing an explicit empty state.
+Finished static neural/LR/RF run folders must contain config.json,
+metrics.json with a validation threshold, and best.pt or model.joblib.
+Only trusted project checkpoints are accepted; joblib uses pickle.
+The demo loads validation steps 30-34 only and never downloads data itself.
+It scores the full prepared validation graph, then displays a limited local
+neighbourhood. Ground-truth labels are revealed separately after prediction.
+First inference and reused prediction caches are labelled separately.
+
+Mobile-payment and cash-terminal controls illustrate intake into a local
+SQLite ledger. They do not transmit a payment. Their illustrative amount
+and channel never enter the Bitcoin model, and the score is not presented
+as a calibrated probability of criminal activity. This is a research demo,
+not a live bank or Bitcoin integration. Do not expose it publicly.
+
+## Frozen comparison without repeated fitting
+
+`scripts.run_suite` now covers neural, baseline, hybrid and rolling suites.
+The hybrid suite uses the real-edge GCN/SAGE/GAT checkpoints for both feature
+sets and all three seeds. Matching completed validation runs are reused.
+
+Use `make final` to evaluate existing static checkpoints on test, keeping their
+validation thresholds unchanged. This writes to `final_runs/` and does not call
+fit. It fingerprints the source artifacts before test scoring, reuses matching
+completed results, and refuses to repeat an interrupted final attempt silently.
+
+`make reproduce` runs validation only in `outputs/reproduction-validation/`,
+preserving committed metadata and existing evidence. A final scoring job is a
+separate deliberate action after reviewing every seed, including weak runs.
+
+## Staged comparison workflow
+
+```bash
+mkdir -p logs
+sbatch slurm/full_comparison.sh  # validation only: 90 runs, including GAT
+# Review per-seed validation results; freeze all choices before test.
+sbatch slurm/final_comparison.sh  # score existing checkpoints; no fitting
+# Optional, separate predeclared temporal protocol:
+sbatch slurm/rolling_comparison.sh
+```
+
+Submit these stages separately, waiting for each preceding stage to complete.
+`make baselines sweep hybrid` is the equivalent validation sequence inside a
+Slurm allocation. `make final` requires the exact complete 90-run matrix; missing,
+incomplete or stray run directories are refused before final scoring. The final
+manifest cannot be extended after test has been opened. Run artifacts must include
+checkpoints; metadata alone is insufficient.
+
+The comparison plan fingerprints training/scoring sources, not plot/table/demo
+files. Stage flags and final output destination do not change that plan. Changes
+to models, data, training, metrics, hybrid or scoring code still require inspection
+and a new evidence location; never overwrite a previously frozen experiment.
+Completed identical final results are reused without re-reading test. Interrupted
+final attempts require inspection; do not delete evidence blindly to bypass this.
+
+## Completed fixed-default experiment — 13 December 2026
+
+Slurm job 135 completed in 22m06s with exit 0:0: 90 static final evaluations and
+12 separate rolling experiments. This was a fixed-default comparison, not a
+completed per-model hyperparameter search. The original job combined the stages;
+the staged scripts above are the corrected workflow for future experiments.
+All seeds, including weak ones, remain part of the reported results.
+
+The 490-file checkpoint/result archive was downloaded and CRC/SHA-256 verified
+locally (`artifacts/team42-final-135.zip`, excluded from Git). Earlier 24-run
+validation evidence is independently backed up. Updated workflow tests do not
+change existing model predictions, thresholds or metric arithmetic. No retraining
+is justified solely by these workflow/documentation changes. A discovered numerical,
+training or evaluation bug must instead be corrected and affected evidence reissued.
+The live demo with final checkpoints remains to be verified.
+
+
+## Transaction Intelligence workspace
+
+Run `python -m app.main --runs final_runs --root data/elliptic` after installing
+`requirements-demo.txt`. Open http://127.0.0.1:7860. Enter an existing validation
+transaction ID, compare actual checkpoint scores, inspect connections and record
+human review. Amount/channel fields are not required. Dataset labels are revealed
+only on request. The workspace is historical analysis, not a live payment service.
+See `docs/panel-verification-2026-12-13.md` for tested behavior and visual-review limits.
+
+
+`make shift` writes development rolling runs to `$(RUNS)_rolling_validation`
+(`runs_rolling_validation` by default), keeping the static validation root clean.
+`make shift FINAL_TEST=1` writes the separate final rolling protocol to `final_runs`.
+Neither command adds rolling folders to the static `RUNS` root used by `make final`.

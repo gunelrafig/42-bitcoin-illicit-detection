@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "synthetic": true,
+  "static_runs": 90,
+  "rolling_runs": 12,
+  "rolling_windows_per_run": 15,
+  "seconds": 411.41,
+  "torch_version": "2.15.0+cpu",
+  "evidence": "D:\\team42-verification\\complete-check"
+}

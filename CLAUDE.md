@@ -52,7 +52,9 @@ A negative answer ("the graph does not help") is a valid, reportable result. Nev
   random baseline (illicit share among labelled test nodes). Per-step version uses P@20 (`src.metrics.PER_STEP_K`).
 - **Rolling retrain** (Nazrin's module, `src/shift.py`) is a separate, clearly labelled protocol. To score test step t
   (35–49): train on steps 1…t−6; early-stop and choose the threshold (`select_threshold`) on the window t−5…t−1;
-  score step t once. At t = 35 this is exactly the static split, so the first rolling result must match the static one.
+  score step t once. At t = 35 this is exactly the static split, so the first rolling run uses the same split and settings as the static run.
+  Seed control alone does not guarantee bitwise equality in GPU graph training;
+  record observed numerical differences rather than promising exact equality.
   A step is never trained, early-stopped or thresholded on its own labels. Report PR-AUC and P@k next to F1 (few
   illicit cases after step 43 make the threshold noisy). New labels reach training 5 steps late: state this as a
   limitation. Report it in its own table, never mixed with the static result. Only `src/shift.py` uses this rule.
@@ -111,7 +113,9 @@ team-42/
 
 These are the agreed interfaces. The shared training path supports `N_LOCAL_FEATURES`,
 `prepare_edges`, `predict_labelled`, `return_emb`, class weights by default, `--final-test`
-and `config.json`. GAT and the remaining experiment modules are still being added by their owners.
+and `config.json`. GAT, hybrid, rolling-retrain and calibration modules are available.
+`app/` provides the validation-only checkpoint demo. `make` targets and pinned
+core/demo/development requirements are provided for reproducible execution.
 
 - Training command (neural models):
   `python -m scripts.train --model {mlp,gcn,sage,gat} --features {local,all} --edges {real,shuffled,none} --seed N --output runs/<name>`
@@ -128,7 +132,7 @@ and `config.json`. GAT and the remaining experiment modules are still being adde
 - `src.training.predict_labelled(model, graph)` returns labels, illicit probabilities and time steps of labelled nodes;
   every script passes these to `src.metrics` so all models are scored by the same code.
 
-## 8. Commands (Makefile not written yet; owner: Gunel)
+## 8. Commands (owner: Gunel)
 
 ```
 make data        # download/prepare Elliptic into data/ (not committed)
