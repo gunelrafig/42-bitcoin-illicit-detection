@@ -1,0 +1,56 @@
+{
+  "name": "sage_local_shuffled",
+  "phase": "edges",
+  "model": "sage",
+  "features": "local",
+  "edges": "shuffled",
+  "recipe": "lr3e-3_wd5e-4",
+  "extras": [],
+  "extras_graph": "real",
+  "embedding": null,
+  "seed": 43,
+  "smoke_test": false,
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "feature_columns": "93 local transaction features",
+  "n_model_inputs": 93,
+  "n_extra_columns": 0,
+  "edges_meaning": "edge destinations shuffled within each time step, then undirected (control)",
+  "splits": {
+    "train": {
+      "steps": [
+        1,
+        29
+      ],
+      "nodes": 120804,
+      "edges": 140223,
+      "labelled": 26381,
+      "illicit": 2871
+    },
+    "validation": {
+      "steps": [
+        30,
+        34
+      ],
+      "nodes": 15461,
+      "edges": 16620,
+      "labelled": 3513,
+      "illicit": 591
+    }
+  },
+  "threshold_rule": "maximise illicit F1 on validation, apply unchanged to other splits",
+  "class_imbalance": "inverse-frequency class weights",
+  "recipe_settings": {
+    "lr": 0.003,
+    "weight_decay": 0.0005,
+    "max_epochs": 1000,
+    "min_epochs": 100,
+    "patience": 100,
+    "stop_metric": "pr_auc",
+    "optimizer": "AdamW",
+    "gradient_clip": 1.0,
+    "hidden": 64,
+    "dropout": 0.3,
+    "layers": 2,
+    "gat_heads": null
+  }
+}

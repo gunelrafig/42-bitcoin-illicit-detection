@@ -1,0 +1,206 @@
+{
+  "threshold_from": "validation",
+  "training": {
+    "embedding_fit": {
+      "full": {
+        "best_epoch": 559,
+        "epochs_run": 659,
+        "stopped_early": true,
+        "best_validation_score": 0.9413515697912844,
+        "seconds": 15.14
+      },
+      "folds": [
+        {
+          "held_out_steps": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "best_epoch": 365,
+          "epochs_run": 465,
+          "stopped_early": true,
+          "best_validation_score": 0.9414083499519528,
+          "seconds": 9.07
+        },
+        {
+          "held_out_steps": [
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ],
+          "best_epoch": 335,
+          "epochs_run": 435,
+          "stopped_early": true,
+          "best_validation_score": 0.9344047769356818,
+          "seconds": 9.15
+        },
+        {
+          "held_out_steps": [
+            13,
+            14,
+            15,
+            16,
+            17,
+            18
+          ],
+          "best_epoch": 507,
+          "epochs_run": 607,
+          "stopped_early": true,
+          "best_validation_score": 0.9369512579295209,
+          "seconds": 13.68
+        },
+        {
+          "held_out_steps": [
+            19,
+            20,
+            21,
+            22,
+            23,
+            24
+          ],
+          "best_epoch": 438,
+          "epochs_run": 538,
+          "stopped_early": true,
+          "best_validation_score": 0.9179822435649037,
+          "seconds": 11.32
+        },
+        {
+          "held_out_steps": [
+            25,
+            26,
+            27,
+            28,
+            29
+          ],
+          "best_epoch": 186,
+          "epochs_run": 286,
+          "stopped_early": true,
+          "best_validation_score": 0.8894506961783346,
+          "seconds": 6.27
+        }
+      ]
+    },
+    "best_epoch": 135,
+    "epochs_run": 235,
+    "stopped_early": true,
+    "best_validation_score": 0.9063971224129582,
+    "seconds": 8.92
+  },
+  "train": {
+    "threshold": 0.76,
+    "n_labelled": 26381,
+    "n_illicit": 2871,
+    "random_precision": 0.10882832341457867,
+    "illicit_f1": 0.9646576745774287,
+    "illicit_precision": 0.9460817146684528,
+    "illicit_recall": 0.9839777081156391,
+    "pr_auc": 0.9952483934828324,
+    "brier": 0.00997477213981239,
+    "ece": 0.01702215096800218,
+    "reliability": {
+      "n_bins": 10,
+      "count": [
+        22385,
+        382,
+        191,
+        130,
+        91,
+        82,
+        83,
+        83,
+        156,
+        2798
+      ],
+      "confidence": [
+        0.0028954759735581783,
+        0.1438837211520572,
+        0.24321269684749125,
+        0.34734886013544525,
+        0.45032579328987626,
+        0.5487975754388948,
+        0.6546704618327589,
+        0.748526302446802,
+        0.8545913894971212,
+        0.9910332166015292
+      ],
+      "accuracy": [
+        0.0,
+        0.002617801047120419,
+        0.005235602094240838,
+        0.015384615384615385,
+        0.02197802197802198,
+        0.04878048780487805,
+        0.25301204819277107,
+        0.3253012048192771,
+        0.5833333333333334,
+        0.9728377412437456
+      ]
+    },
+    "precision_at_50": 1.0,
+    "precision_at_100": 1.0,
+    "precision_at_200": 1.0,
+    "precision_at_500": 1.0
+  },
+  "validation": {
+    "threshold": 0.76,
+    "n_labelled": 3513,
+    "n_illicit": 591,
+    "random_precision": 0.1682322801024765,
+    "illicit_f1": 0.8694900605012964,
+    "illicit_precision": 0.8886925795053003,
+    "illicit_recall": 0.8510998307952623,
+    "pr_auc": 0.9063971250869306,
+    "brier": 0.03784783689425797,
+    "ece": 0.025543800200311433,
+    "reliability": {
+      "n_bins": 10,
+      "count": [
+        2714,
+        66,
+        40,
+        32,
+        30,
+        11,
+        32,
+        39,
+        56,
+        493
+      ],
+      "confidence": [
+        0.003330230815680801,
+        0.13926423792586182,
+        0.24140350073575972,
+        0.3428270872682333,
+        0.45825731456279756,
+        0.5609492280266501,
+        0.6517463531345129,
+        0.7552140141144777,
+        0.8560649816479001,
+        0.9813154974525405
+      ],
+      "accuracy": [
+        0.010685335298452468,
+        0.13636363636363635,
+        0.225,
+        0.25,
+        0.3,
+        0.2727272727272727,
+        0.4375,
+        0.48717948717948717,
+        0.7321428571428571,
+        0.9127789046653144
+      ]
+    },
+    "precision_at_50": 0.92,
+    "precision_at_100": 0.96,
+    "precision_at_200": 0.965,
+    "precision_at_500": 0.912
+  },
+  "seconds_total": 10.15
+}

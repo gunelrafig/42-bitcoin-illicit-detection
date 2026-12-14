@@ -1,0 +1,78 @@
+{
+  "recipes": {
+    "mlp": "lr1e-2",
+    "gcn": "lr1e-2_wd5e-4",
+    "sage": "lr3e-3_wd5e-4",
+    "gat": "lr1e-2_wd5e-4"
+  },
+  "recipe_rule": "per model, the candidate recipe with the highest validation PR-AUC, averaged over local/all features and seeds [42, 43, 44]",
+  "recipe_validation_pr_auc": {
+    "mlp": {
+      "lr3e-3": 0.8916578054205762,
+      "lr3e-3_wd5e-4": 0.8896884026848907,
+      "lr1e-2": 0.9217058635202454,
+      "lr1e-2_wd5e-4": 0.9178746208074897
+    },
+    "gcn": {
+      "lr3e-3": 0.7855131124494003,
+      "lr3e-3_wd5e-4": 0.7858765067151113,
+      "lr1e-2": 0.854809362484773,
+      "lr1e-2_wd5e-4": 0.8686730939394743
+    },
+    "sage": {
+      "lr3e-3": 0.938916477922953,
+      "lr3e-3_wd5e-4": 0.9393110670334428,
+      "lr1e-2": 0.9364822830547906,
+      "lr1e-2_wd5e-4": 0.9345422768898232
+    },
+    "gat": {
+      "lr3e-3": 0.8957659876294922,
+      "lr3e-3_wd5e-4": 0.8944879169226807,
+      "lr1e-2": 0.9010821462712383,
+      "lr1e-2_wd5e-4": 0.9036022408474613
+    }
+  },
+  "embedder": {
+    "local": {
+      "model": "sage",
+      "edges": "reversed",
+      "recipe": "lr3e-3_wd5e-4"
+    },
+    "all": {
+      "model": "sage",
+      "edges": "real",
+      "recipe": "lr3e-3_wd5e-4"
+    }
+  },
+  "embedder_rule": "per feature set, the GNN and true-graph edge view with the highest mean validation PR-AUC in phase 'edges'",
+  "embedder_validation_pr_auc": {
+    "local": {
+      "gcn|real": 0.8145386888273495,
+      "gcn|directed": 0.7199999877191691,
+      "gcn|reversed": 0.9180798193547379,
+      "gcn|bidir": 0.899112635788619,
+      "sage|real": 0.934619581053832,
+      "sage|directed": 0.8766541837480335,
+      "sage|reversed": 0.9551125029031694,
+      "sage|bidir": 0.9414696570571254,
+      "gat|real": 0.9086410472798195,
+      "gat|directed": 0.8228561164129743,
+      "gat|reversed": 0.9417124820628647,
+      "gat|bidir": 0.9361317751743498
+    },
+    "all": {
+      "gcn|real": 0.8897305352718702,
+      "gcn|directed": 0.8030120083738815,
+      "gcn|reversed": 0.9000259978721826,
+      "gcn|bidir": 0.9055673339159714,
+      "sage|real": 0.9449019876594642,
+      "sage|directed": 0.8296723075085363,
+      "sage|reversed": 0.9312436415469852,
+      "sage|bidir": 0.9255880551198791,
+      "gat|real": 0.8953251247052946,
+      "gat|directed": 0.8692071156290125,
+      "gat|reversed": 0.9342806796152238,
+      "gat|bidir": 0.9187428548442281
+    }
+  }
+}
