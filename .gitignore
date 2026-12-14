@@ -37,3 +37,8 @@ final_runs/**/*.pt
 final_runs/**/*.joblib
 final_runs/**/*.tmp
 final_runs/**/*.log
+
+# Graph study: commit study/ (configs, metrics, curves, tables, figures); smoke output stays local.
+study_smoke/
+study/**/*.pt
+team19/
