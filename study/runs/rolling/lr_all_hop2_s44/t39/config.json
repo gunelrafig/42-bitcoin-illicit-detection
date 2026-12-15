@@ -1,0 +1,61 @@
+{
+  "name": "lr_all_hop2",
+  "phase": "rolling",
+  "model": "lr",
+  "features": "all",
+  "edges": "none",
+  "recipe": null,
+  "extras": [
+    "hop2"
+  ],
+  "extras_graph": "real",
+  "embedding": null,
+  "rolling_step": 39,
+  "seed": 44,
+  "smoke_test": false,
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "feature_columns": "93 local + 72 neighbour aggregates",
+  "n_model_inputs": 537,
+  "n_extra_columns": 372,
+  "edges_meaning": "no edges (the model sees each transaction alone)",
+  "splits": {
+    "train": {
+      "steps": [
+        1,
+        33
+      ],
+      "nodes": 133779,
+      "edges": 154151,
+      "labelled": 29379,
+      "illicit": 3425
+    },
+    "validation": {
+      "steps": [
+        34,
+        38
+      ],
+      "nodes": 20583,
+      "edges": 23799,
+      "labelled": 4818,
+      "illicit": 403
+    },
+    "test": {
+      "steps": [
+        39,
+        39
+      ],
+      "nodes": 2760,
+      "edges": 2914,
+      "labelled": 1183,
+      "illicit": 81
+    }
+  },
+  "threshold_rule": "maximise illicit F1 on validation, apply unchanged to other splits",
+  "class_imbalance": "class_weight=balanced",
+  "sklearn_settings": {
+    "C": 1.0,
+    "class_weight": "balanced",
+    "max_iter": 2000,
+    "scaler": "standard"
+  }
+}

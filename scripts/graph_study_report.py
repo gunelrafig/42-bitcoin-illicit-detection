@@ -206,7 +206,7 @@ def _dot_panel(ax, rows, labels, metric, reference=None):
 
 def fig_edges(out, runs, split, metric):
     part = runs[(runs.phase == ("final" if split == "test" else "edges")) & runs.model.isin(["gcn", "sage", "gat"])
-                & (runs.split == split) & (runs.variant == "")]
+                & (runs.split == split) & (runs.variant == "") & (runs.recipe != "reference")]
     if part.empty:
         return None
     views = list(EDGE_VIEWS)

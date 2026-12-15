@@ -1,0 +1,67 @@
+{
+  "name": "sage_local_reversed",
+  "phase": "rolling",
+  "model": "sage",
+  "features": "local",
+  "edges": "reversed",
+  "recipe": "lr3e-3_wd5e-4",
+  "extras": [],
+  "extras_graph": "real",
+  "embedding": null,
+  "rolling_step": 41,
+  "seed": 42,
+  "smoke_test": false,
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "feature_columns": "93 local transaction features",
+  "n_model_inputs": 93,
+  "n_extra_columns": 0,
+  "edges_meaning": "real edges, reversed: a node hears from where its money went",
+  "splits": {
+    "train": {
+      "steps": [
+        1,
+        35
+      ],
+      "nodes": 141772,
+      "edges": 163194,
+      "labelled": 31235,
+      "illicit": 3644
+    },
+    "validation": {
+      "steps": [
+        36,
+        40
+      ],
+      "nodes": 19831,
+      "edges": 22916,
+      "labelled": 5356,
+      "illicit": 377
+    },
+    "test": {
+      "steps": [
+        41,
+        41
+      ],
+      "nodes": 5342,
+      "edges": 6093,
+      "labelled": 1132,
+      "illicit": 116
+    }
+  },
+  "threshold_rule": "maximise illicit F1 on validation, apply unchanged to other splits",
+  "class_imbalance": "inverse-frequency class weights",
+  "recipe_settings": {
+    "lr": 0.003,
+    "weight_decay": 0.0005,
+    "max_epochs": 1000,
+    "min_epochs": 100,
+    "patience": 100,
+    "stop_metric": "pr_auc",
+    "optimizer": "AdamW",
+    "gradient_clip": 1.0,
+    "hidden": 64,
+    "dropout": 0.3,
+    "layers": 2,
+    "gat_heads": null
+  }
+}
