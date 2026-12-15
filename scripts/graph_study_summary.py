@@ -128,17 +128,17 @@ def key_findings(st):
     lines = ["## Key findings (test steps 35–49, scored once)", "",
              table(["#", "finding", "evidence"], [
                  [1, "**Random Forest is the best model, and it is simple.**",
-                  f"RF (local features) test F1 {ms(rf, 'illicit_f1')}, PR-AUC {m(rf, 'pr_auc')}; "
-                  f"its top-100 list is {rf.precision_at_100_mean * 100:.0f}% illicit (a random list: "
+                  f"RF (local features) test F1 {ms(rf, 'illicit_f1')}, test PR-AUC {m(rf, 'pr_auc')}; "
+                  f"its test top-100 list is {rf.precision_at_100_mean * 100:.0f}% illicit (a random list: "
                   f"{random_share(st) * 100:.0f}%). "
-                  f"Best GNN chosen on validation ({best_gnn}): F1 {ms(bg, 'illicit_f1')}."],
+                  f"Best GNN chosen on validation ({best_gnn}): test F1 {ms(bg, 'illicit_f1')}."],
                  [2, "**The graph carries real signal**: scrambling the links hurts every GNN (6 of 6 model × feature pairs).",
                   f"Mean GNN test F1: real edges {gnn_real:.3f}, shuffled edges {gnn_shuf:.3f}, no edges {gnn_none:.3f}."],
                  [3, "**…but GNNs do not use it better than RF uses plain features.**",
                   f"No GNN configuration reaches RF; GNNs without edges are about as good as with real undirected edges "
                   f"({gnn_none:.3f} vs {gnn_real:.3f})."],
                  [4, "**Graph columns give Random Forest a small extra gain, which the controls support.**",
-                  f"RF local + chain columns: {ms(rf_chain, 'illicit_f1')} ({d(rf_chain, rf)}, higher in "
+                  f"Test F1. RF local + chain columns: {ms(rf_chain, 'illicit_f1')} ({d(rf_chain, rf)}, higher in "
                   f"{seeds_up('rf_local_hop2', 'rf_local_base')}); same columns from the "
                   f"shuffled graph: {d(rf_shuf, rf)}. RF all + GNN embedding: {d(rf_emb, t('rf_all_base'))} "
                   f"(no-edge control {d(rf_emb_ctrl, t('rf_all_base'))})."],
@@ -147,12 +147,12 @@ def key_findings(st):
                   f"{ms(lr_g, 'illicit_f1')}, but an embedding trained WITHOUT edges gives {ms(lr_ctrl, 'illicit_f1')}: "
                   f"the gain is non-linearity, not the graph."],
                  [6, "**Every model breaks after the dark-market shutdown (step 43).**",
-                  f"RF mean per-step F1 {rf_pre:.3f} on steps 35–42 vs {rf_post:.3f} on 43–49; after step 43 every "
+                  f"RF mean per-step test F1 {rf_pre:.3f} on steps 35–42 vs {rf_post:.3f} on 43–49; after step 43 every "
                   f"headline model (RF, LR, MLP, best GNN) scores {min(posts):.3f}–{max(posts):.3f}. Retraining "
                   f"every period lifts RF to {rolling_post(st, 'rf_all_base') or float('nan'):.3f} (section 6). The model choice matters far less than the shift."],
                  [7, "**The earlier 'overfitting' was under-training; validation still over-promises.**",
                   f"Longer training made neural models stable across seeds (see section 2), but validation "
-                  f"(steps 30–34) is far above test for every model (RF {rf_val.illicit_f1_mean:.3f} → "
+                  f"(steps 30–34) is far above test for every model (RF val F1 {rf_val.illicit_f1_mean:.3f} → test F1 "
                   f"{rf.illicit_f1_mean:.3f}), because test spans the regime change."],
              ]), ""]
     return lines
@@ -181,9 +181,9 @@ def presentation(st):
     rows = [
         ["Hook (banks)", f"\"Give an analyst 100 alerts: Random Forest's 100 were {rf.precision_at_100_mean * 100:.0f}% "
          f"truly illicit, on 15 later periods it never saw. A random list: {random_share(st) * 100:.0f}%.\"",
-         "precision at 100, test, mean of 3 seeds"],
+         "test precision top 100, mean of 3 seeds"],
         ["Does the network matter?", f"\"Yes, the links carry signal: scramble them and GNN F1 falls from "
-         f"{real:.2f} to {shuf:.2f}.\"", "real vs shuffled edges, mean of 6 GNN settings"],
+         f"{real:.2f} to {shuf:.2f}.\"", "test F1, real vs shuffled edges, mean of 6 GNN settings"],
         ["Do you need a GNN?", f"\"No: Random Forest on the transaction's own features scores F1 {rf.illicit_f1_mean:.2f}; "
          f"even the best GNN setting (picked on test, so an upper bound) {best_gnn:.2f}.\"", "test F1"],
         ["What the graph adds", f"\"Adding money-chain features (who paid in, who was paid, 2 steps) lifts Random Forest "
@@ -191,7 +191,7 @@ def presentation(st):
          f"network give {rf_shuf.illicit_f1_mean:.3f}.\" Small, but real.", "test F1, 3 seeds; shuffled control"],
         ["The real risk", f"\"Before the dark-market shutdown F1 {pre:.2f}; after it {post:.2f}, for every model.\""
          + ("" if roll_rf is None else f" Random Forest (all features) retrained every period: {static_rf_all_post:.2f} → {roll_rf:.2f} after the shock."),
-         "per-step F1, steps 35–42 vs 43–49"],
+         "test per-step F1, steps 35–42 vs 43–49"],
     ]
     return [
         "## What to show on graduation day (recommendation)", "",
@@ -232,6 +232,25 @@ def main():
           "Every value is mean ± std over seeds 42, 43, 44. Full per-seed tables: `RESULTS.md`, `tables/summary.csv`.",
           ""]
 
+    rand = f"{random_share(st) * 100:.0f}%" if st.has_test else "the illicit share"
+    L += ["## How to read the numbers", "",
+          "Every column name says which period it comes from: **val** = validation, steps 30–34 (used to choose "
+          "settings); **test** = steps 35–49 (scored once, after every choice was frozen, never used to choose).", "",
+          table(["metric", "what it means", "range"], [
+              ["illicit F1", "balance of catching illicit transactions (recall) and not raising false alarms "
+               "(precision), at the threshold chosen on validation", "0–1, higher is better"],
+              ["PR-AUC", "ranking quality over every possible threshold: do illicit transactions get higher scores "
+               "than licit ones? Does not depend on the threshold", "0–1; a random model scores about the illicit share"],
+              ["precision top 100", "rank labelled test transactions by risk score, give an analyst the top 100: the "
+               "share that is truly illicit", "0–1"],
+              ["mean F1 steps 35–42 / 43–49", "F1 computed separately for each test step, then averaged before and "
+               "after the dark-market shutdown at step 43", "0–1"],
+              ["± value", "standard deviation over the 3 seeds (how much the result moves with the random start)", ""],
+          ]), "",
+          f"**Random list = {rand}.** Among labelled test transactions, about {rand} are illicit. If an analyst "
+          f"picked 100 transactions at random, about {rand} of them would be illicit. That is the baseline any "
+          "model's 'precision top 100' must beat.", ""]
+
     if st.has_test:
         L += key_findings(st)
 
@@ -246,11 +265,34 @@ def main():
                "computed by us from the edges of the time step", "no"],
               ["chain (hop2)", 372, "average local features of who paid into the transaction and who it paid, "
                "1 and 2 steps away (4 × 93)", "computed by us; follows the money in both directions", "no"],
-              ["GNN embedding", 64, "the hidden layer of the selected GraphSAGE: a learned summary of the "
-               "neighbourhood", "trained network; train nodes embedded out-of-fold", "only training labels"],
+              ["GNN embedding", 64, "the 64 numbers of a trained GNN's last hidden layer: a learned summary of the "
+               "transaction and its neighbourhood", "trained network; train nodes embedded out-of-fold",
+               "yes, training labels only"],
           ]), "",
           "`local` = 93 columns; `all` = local + aggregates = 165 columns. The time step is never a feature. "
-          "Graph columns never use labels, so they exist for a new transaction too.", ""]
+          "Structure and chain columns use no labels, so they can be computed for a new transaction at once.", "",
+          "**Structure vs chain vs GNN embedding.** All three describe the transaction's place in the network; they "
+          "are added as extra columns next to the normal features, so a model that cannot see the graph "
+          "(Random Forest, logistic regression, MLP) can still use it.", "",
+          "- **Structure (5):** the *shape* only: how many links in and out, how big the connected group is. "
+          "It looks at no neighbour's features.",
+          "- **Chain (372):** what the neighbours *look like*. For each of the 93 local features we take the average "
+          "over (1) who paid into the transaction, (2) who it paid, (3) who paid those payers, (4) who those payees "
+          "paid: 4 × 93 = 372. A fixed rule (a plain average), no learning, no labels; each column has a readable "
+          "meaning, e.g. 'average feature 12 of the payers'.",
+          "- **GNN embedding (64):** the same neighbourhood, but summarised by a trained graph neural network instead "
+          "of a fixed average. The network learns, from illicit/licit labels, which features and mixes matter. "
+          "Each column is a learned mix of all features of the transaction and its neighbours, so no single column "
+          "has a name, and column meanings differ between seeds.", "",
+          "**Why 64 columns and not 1?** Every GNN here has a hidden layer of 64 numbers (`hidden=64`), so each "
+          "transaction gets 64 numbers, however many neighbours it has (the neighbours are averaged first). The "
+          "embedding is one feature group, but Random Forest and logistic regression read one number per cell, so "
+          "the 64 numbers are stored as 64 columns. Using only the GNN's final illicit probability (1 column) would "
+          "be a different method (stacking) and gives the next model less to work with.", "",
+          "**Which GNN makes the embedding?** Not fixed in advance: for each feature set, GCN, GraphSAGE and GAT × "
+          "4 real-graph edge views were compared on **validation** PR-AUC, and the best one was used. GraphSAGE won "
+          "for both (`selected.json`). Training nodes get their embedding from a network that did not train on "
+          "their time steps (out-of-fold), so the embedding cannot simply repeat a label the network memorised.", ""]
 
     # ----------------------------------------------------- 2. training fix
     rows = []
@@ -298,8 +340,8 @@ def main():
                      "–" if pre is None else f"{pre:.3f}", "–" if post is None else f"{post:.3f}"])
     L += [f"## 3. Main comparison ({split})", "",
           "For each model the graph variant / edge view shown is the one with the best **validation** PR-AUC.", "",
-          table(["model", "features", "graph information", "illicit F1", "PR-AUC", "precision in top 100",
-                 "mean F1 steps 35–42", "mean F1 steps 43–49"], rows), ""]
+          table(["model", "features", "graph information", f"{split} illicit F1", f"{split} PR-AUC",
+                 f"{split} precision top 100", f"{split} mean F1 steps 35–42", f"{split} mean F1 steps 43–49"], rows), ""]
 
     # ----------------------------------------------------- 4. feature lift
     rows = []
@@ -317,7 +359,8 @@ def main():
           "Same model, same features, same seeds; only the added columns change. The two controls test whether a "
           "gain comes from the real graph: the shuffled graph has the same number of links per step but random "
           "partners, and the no-edge embedding is the same network trained without any links.", "",
-          table(["model", "features", "input", "illicit F1", "Δ F1 vs no graph", "PR-AUC", "precision top 100"],
+          table(["model", "features", "input", f"{split} illicit F1", f"{split} Δ F1 vs no graph", f"{split} PR-AUC",
+                 f"{split} precision top 100"],
                 rows), ""]
 
     # ------------------------------------------------------ 5. edge views
@@ -329,7 +372,7 @@ def main():
                 rows.append([MODEL[model], f, VIEW[v], ms(r, "illicit_f1"), m(r, "pr_auc"),
                              m(r, "precision_at_100")])
     L += [f"## 5. Which way should a GNN read the graph? ({split})", "",
-          table(["model", "features", "edges", "illicit F1", "PR-AUC", "precision top 100"], rows), ""]
+          table(["model", "features", "edges", f"{split} illicit F1", f"{split} PR-AUC", f"{split} precision top 100"], rows), ""]
 
     # ------------------------------------------------------- 6. rolling
     roll = st.runs[(st.runs.phase == "rolling") & (st.runs.split == "test")]
@@ -345,8 +388,9 @@ def main():
                          f"{post.mean():.3f}"])
         L += ["## 6. After the dark-market shutdown (step 43): does retraining help?", "",
               "Static = trained once on steps 1–29. Rolling = for each test step t, retrained on steps 1…t−6, "
-              "threshold on t−5…t−1 (labels assumed to arrive 5 steps late).", "",
-              table(["configuration", "static F1 35–42", "static F1 43–49", "rolling F1 35–42", "rolling F1 43–49"],
+              "threshold on t−5…t−1 (labels assumed to arrive 5 steps late). Values are mean per-step test F1.", "",
+              table(["configuration", "static test F1 35–42", "static test F1 43–49", "rolling test F1 35–42",
+                     "rolling test F1 43–49"],
                     rows), "", "![rolling](figures/rolling_test_f1.png)", ""]
 
     if st.has_test:
