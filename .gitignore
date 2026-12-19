@@ -37,3 +37,26 @@ final_runs/**/*.pt
 final_runs/**/*.joblib
 final_runs/**/*.tmp
 final_runs/**/*.log
+
+# Graph study: commit study/ (configs, metrics, curves, tables, figures); smoke output stays local.
+study_smoke/
+study/**/*.pt
+team19/
+
+# Checkpoints never go into Git, wherever they are.
+*.pt
+*.joblib
+
+# LaTeX build files (report/, presentation/, contribution_report).
+*.aux
+*.bbl
+*.blg
+*.out
+*.toc
+*.nav
+*.snm
+*.vrb
+*.synctex.gz
+report/*.log
+presentation/*.log
+contribution_report.log

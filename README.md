@@ -320,3 +320,20 @@ See `docs/panel-verification-2026-12-13.md` for tested behavior and visual-revie
 (`runs_rolling_validation` by default), keeping the static validation root clean.
 `make shift FINAL_TEST=1` writes the separate final rolling protocol to `final_runs`.
 Neither command adds rolling folders to the static `RUNS` root used by `make final`.
+
+## Graph study (longer training, edge direction, graph features)
+
+Does the graph help once the neural models are trained long enough? Five phases:
+- training recipe;
+- six edge views (none, real, shuffled, directed, reversed, both directions with separate weights);
+- LR, RF and MLP with label-free graph columns and out-of-fold GNN embeddings, with shuffled-graph and no-edge controls;
+- the one test evaluation;
+- rolling retrain.
+
+Every seed and configuration is reported, with learning curves. Details and the server steps are in
+[docs/graph-study.md](docs/graph-study.md).
+
+```bash
+sbatch slurm/graph_study_validation.sh   # validation only; resubmit to resume
+sbatch slurm/graph_study_final.sh        # after review: test once + rolling retrain
+```

@@ -1,0 +1,6 @@
+split,step,n_labelled,n_illicit,illicit_f1,precision_at_20
+validation,30,524,83,0.8361581920903954,0.35
+validation,31,710,106,0.4729064039408867,0.1
+validation,32,1323,342,0.6881720430107527,0.4
+validation,33,441,23,0.5263157894736842,0.15
+validation,34,515,37,0.464,0.3

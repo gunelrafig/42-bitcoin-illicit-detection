@@ -1,0 +1,685 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\newcommand{\pmstd}[2]{#1{\scriptsize$\pm$#2}}
+
+\begin{document}
+
+\title{Does the Network Matter? Detecting Illicit Bitcoin Transactions with Graph Neural Networks under Temporal Shift}
+
+\author{\IEEEauthorblockN{Afandiyeva, Zhala;\quad Burziyeva, Nazrin;\quad Garayzada, Gunel;\quad Gorchuyeva, Kheyransa}
+\IEEEauthorblockA{AI Academy, National Artificial Intelligence Center}}
+
+\maketitle
+
+\begin{abstract}
+Compliance analysts can review only a limited number of alerts each day, so a model for illicit Bitcoin
+transactions must rank the riskiest cases first and keep working when criminal behaviour changes. Graph neural
+networks (GNNs) are often proposed for this task because they use the transaction network. We test whether the
+network really helps on the Elliptic data set under a strict temporal split: train on time steps 1--29, choose
+all settings on steps 30--34 (validation), and score the test steps 35--49 once. We compare logistic regression,
+Random Forest (RF) and an MLP with GCN, GraphSAGE and GAT, a hybrid that feeds GNN embeddings to RF, and RF with
+hand-made network columns. Controls with shuffled edges and with no edges separate the effect of the real graph
+from the effect of extra model capacity. Every number is the mean over seeds 42, 43 and 44. On the test steps, RF
+on the transaction's own 93 features reaches an illicit F1 of 0.762 and a perfect Precision@100 (pooled over the test steps), while the best
+GNN reaches 0.610. The graph carries real signal: shuffling the edges lowers the mean GNN test F1 from 0.509 to
+0.372. However, GNNs do not turn this signal into better detection than RF, and network columns add at most
+about 0.03 F1 to RF, a gain that validation did not show and that varies by seed. The models overfit the training
+period (GraphSAGE with all features: train F1 0.996, validation 0.894), but the largest loss comes from drift: after the dark-market
+shutdown at step 43 every model fails (RF mean per-step test F1 0.84 before, 0.03 after), and rolling retraining
+lifts RF only to 0.19. For a compliance team, monitoring and
+retraining matter more than the choice of architecture. Code and results:
+\url{https://github.com/gunelrafig/42-bitcoin-illicit-detection} (tag \texttt{v1.0-final}).
+\end{abstract}
+
+\section{Introduction}
+Exchanges and blockchain-analytics firms must report suspicious transactions, but each alert needs a human
+review. A useful model therefore has two jobs: it must put truly illicit transactions at the top of a short
+review list, and it must keep working when criminals change their behaviour. Bitcoin transactions form a network
+in which money flows from one transaction to the next. GNNs learn from this network and are a popular choice for
+anti-money laundering (AML). Yet the original Elliptic benchmark found that a Random Forest on node features beat a
+graph convolutional network (GCN)~\cite{weber2019}, and a recent re-evaluation reports that randomly rewired graphs
+can outperform the real transaction graph under temporal shift~\cite{maganti2026}.
+
+We ask two questions. Does the transaction network actually improve the detection of illicit transactions? And how
+do models behave when the criminal ecosystem changes, in particular after the dark-market shutdown at time step
+43~\cite{weber2019}? We split them into six research questions (RQs):
+\begin{itemize}
+\item \textbf{RQ1:} Do GNNs beat feature-only models on the temporal test split?
+\item \textbf{RQ2:} Does the answer change without the 72 neighbour-aggregate features (93 vs.\ 165 features)?
+\item \textbf{RQ3:} Do GNNs use the real graph? We compare real, shuffled and no edges, and edge direction.
+\item \textbf{RQ4:} Do GNN embeddings or simple network columns help Random Forest (hybrid)?
+\item \textbf{RQ5:} How much does every model lose after step 43, and does rolling retraining recover it?
+\item \textbf{RQ6:} How do models perform on domain metrics: Precision@100, per-step F1 and calibration?
+\end{itemize}
+Our main answer is negative for GNNs, and we report it as such: the graph carries signal, but a Random Forest on
+plain features is the strongest and most stable model, and the regime shift at step 43 dominates every other
+effect.
+
+\section{Related Work}
+\textbf{Elliptic and GNNs for AML.} Weber et al.~\cite{weber2019} released the Elliptic data set and compared
+logistic regression, Random Forest, an MLP and a GCN~\cite{kipf2017} under a temporal split. RF was the best
+model: with only local features it reached an illicit F1 of 0.694, with all features 0.788, and with all features
+plus GCN node embeddings 0.796. The authors also report that all methods perform poorly after the dark-market
+shutdown at step 43. EvolveGCN~\cite{pareja2020} adds a GCN whose weights change over time and is also evaluated
+on Elliptic. Elliptic++~\cite{elmougy2023} adds wallet-level data and again finds Random Forest the best model for
+transactions.
+
+\textbf{Doubts about the graph.} Maganti~\cite{maganti2026} re-evaluates several GNNs on Elliptic under a strictly
+inductive protocol. RF on raw features beats every GNN, exposure to test-period edges during training
+inflates GNN scores, and randomly wired graphs can beat the real one. GuiltyWalker~\cite{oliveira2021} adds
+hand-made graph features (random-walk distances to known illicit transactions) and raises the RF illicit F1 on
+Elliptic from 0.80 to 0.85. Our study follows these lines: leakage-free temporal training, shuffled-edge and
+no-edge controls, and both learned (GNN) and hand-made network features. Unlike GuiltyWalker, our hand-made
+columns use no labels.
+
+\textbf{Models and calibration.} We use GCN~\cite{kipf2017}, GraphSAGE~\cite{hamilton2017} and
+GAT~\cite{velickovic2018}. Because illicit cases are rare, we report PR-AUC instead of ROC-AUC, and we measure
+calibration with the Brier score and the expected calibration error (ECE), following Guo et al.~\cite{guo2017}.
+
+\section{Data and Features}
+\subsection{The Elliptic data set}
+Elliptic~\cite{weber2019,ellipticdata} contains 203,769 Bitcoin transactions (nodes) and 234,355 directed edges.
+An edge from transaction A to transaction B means that an output of A is spent as an input of B, so the edges
+follow the money. The transactions fall into 49 time steps of about two weeks each. Each step is a separate
+snapshot: no edge links two time steps. There are no edge features; amounts are part of the node features. A
+transaction is labelled illicit (4,545; for example scams, malware or ransomware), licit (42,019; for example
+exchanges, wallet providers and miners) or unknown (157,205, i.e.\ 77\%)~\cite{ellipticdata}. Elliptic is the
+standard public benchmark for illicit-transaction detection, it fits on one GPU (full-batch training), and it
+contains a known regime change at step 43, which lets us study temporal shift. Its licence is CC BY-NC-ND 4.0; we
+use it for non-commercial academic work and do not redistribute it.
+
+\subsection{Imbalance and labels over time}
+Table~\ref{tab:split} and Fig.~\ref{fig:data} show the labels per period and per time step. Three facts shape every
+result in this paper.
+(1) \emph{Strong class imbalance.} Only 2.2\% of all transactions and 9.8\% of the labelled ones are illicit. In the
+training period there are 8.2 licit transactions for every illicit one (23,510 vs.\ 2,871), and almost half of the
+illicit training cases (1,433) come from just six of the 29 steps.
+(2) \emph{Most transactions have no label} (77\%). They stay in the graph, so a GNN can pass messages through them,
+but they add nothing to the loss or to any metric.
+(3) \emph{The illicit share is not stable.} Per step it moves between 0.3\% (step 46) and 36\% (step 13) of the
+labelled transactions. It is 10.9\% in training, 16.8\% in validation, 9.2\% in test steps 35--42 and only 2.5\% in
+steps 43--49, where seven steps hold 169 illicit cases in total (as few as 2 in step 46). Metrics on the last
+steps therefore rest on very few cases.
+
+\subsection{Temporal split}
+The split is fixed in advance (Table~\ref{tab:split}): train = steps 1--29, validation = 30--34, test = 35--49.
+Training uses only the training subgraph, and because no edge crosses a time step, message passing never mixes
+periods. Unknown-label nodes stay in the graph and pass messages within their own period, but they add nothing
+to the loss or to any metric. We report the test period also in two parts, before (35--42) and after (43--49) the
+dark-market shutdown.
+
+\begin{table*}[t]
+\caption{Data per period. Labelled = illicit + licit (share of all transactions in brackets). Only labelled
+transactions enter the loss and the metrics; unknown transactions stay in the graph.}
+\label{tab:split}
+\centering\footnotesize
+\begin{tabular}{llrrrrrrr}
+\toprule
+Period & Steps & Transactions & Edges & Labelled (\%) & Illicit & Licit & Unknown & Illicit \% of labelled \\
+\midrule
+Train & 1--29 & 120,804 & 140,223 & 26,381 (21.8) & 2,871 & 23,510 & 94,423 & 10.9 \\
+Validation & 30--34 & 15,461 & 16,620 & 3,513 (22.7) & 591 & 2,922 & 11,948 & 16.8 \\
+Test & 35--49 & 67,504 & 77,512 & 16,670 (24.7) & 1,083 & 15,587 & 50,834 & 6.5 \\
+\quad test, before the shutdown & 35--42 & 37,820 & 43,853 & 9,983 (26.4) & 914 & 9,069 & 27,837 & 9.2 \\
+\quad test, after the shutdown & 43--49 & 29,684 & 33,659 & 6,687 (22.5) & 169 & 6,518 & 22,997 & 2.5 \\
+\midrule
+All & 1--49 & 203,769 & 234,355 & 46,564 (22.9) & 4,545 & 42,019 & 157,205 & 9.8 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/data_per_step.pdf}
+\caption{The Elliptic data per time step. Top: transactions by label. Middle: illicit transactions. Bottom: illicit
+share of the labelled transactions. Shading: validation (light) and test (dark) periods. Dotted line: dark-market
+shutdown at step 43.}
+\label{fig:data}
+\end{figure*}
+
+\subsection{Feature groups}
+Table~\ref{tab:groups} lists every group of input columns. The data set gives 165 anonymised features per
+transaction: 93 \emph{local} features of the transaction itself and 72 \emph{aggregate} features that summarise
+its one-hop neighbours (maximum, minimum, mean and standard deviation of their features). The raw file also holds
+the time step; we never use it as a feature, because test steps never occur in training. This is why our local
+set has 93 columns, while Weber et al.\ count 94. We call the two given sets \emph{local} (93) and \emph{all} (165).
+
+We run every experiment with both sets, so the 72 aggregates are compared, not dropped. They are precomputed
+neighbour summaries, in effect a fixed one-hop graph model. A GNN trained on all 165 features therefore receives
+part of the network twice. Only the local set shows how much a model can learn from the network by itself
+(RQ2). We keep all 93 local features and do no feature selection, because the features are anonymised and every
+selection step would add another choice that could overfit validation.
+
+The last three groups are ours (RQ4). \emph{Structure} and \emph{chain} columns are fixed rules computed from the
+edges of each time step and use no labels, so they can be computed at once for a new transaction. The
+\emph{GNN embedding} is the 64-number last hidden layer of a trained GNN (GraphSAGE, chosen on validation for both
+feature sets). Training nodes receive their embedding \emph{out-of-fold}: the 29 training steps are cut into 5
+contiguous groups, and each group is embedded by a GNN trained without it, so the embedding cannot simply repeat
+a memorised training label. Validation and test nodes are embedded by a GNN trained on all training steps.
+
+\begin{table}[t]
+\caption{Feature groups. \emph{Local} = 93 columns; \emph{all} = local + aggregates = 165 columns.}
+\label{tab:groups}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrp{3.6cm}c}
+\toprule
+Group & Cols & What it describes & Labels? \\
+\midrule
+Local & 93 & the transaction itself (anonymised: inputs, outputs, fees, amounts) & no \\
+Aggregates & 72 & max, min, mean, std of the one-hop neighbours' features (given) & no \\
+Structure & 5 & log in-degree, log out-degree, component size, two-hop size, PageRank & no \\
+Chain & 372 & mean local features of payers, payees, payers' payers and payees' payees ($4\times93$) & no \\
+GNN embedding & 64 & last hidden layer of a trained GraphSAGE & train only \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Method}
+\subsection{Why static models for data that change over time?}
+The data are ordered in time, but the task is not forecasting a time series. Each transaction happens once and is
+classified once; a time step is a two-week snapshot of different transactions, and the anonymised data give no
+identity (address or user) that could be followed from step to step. We therefore use node classifiers: models
+that read a transaction's own features (LR, RF, MLP) or its features plus those of its neighbours in the same step
+(GNNs). Time enters through the evaluation: every model is trained on the past and scored on later steps, as a
+deployed system would be. These models assume that illicit transactions keep looking like the training examples.
+The shutdown at step 43 tests this assumption; no static model can foresee it. Methods built for change, such as
+GNNs with weights that evolve over time~\cite{pareja2020} or regular retraining, are the natural answer. We test
+rolling retraining (Section~\ref{sec:rolling}) and leave temporal GNNs to future work.
+
+We include RF because it was the strongest model in earlier Elliptic studies~\cite{weber2019,elmougy2023,maganti2026},
+and GCN, GraphSAGE and GAT because they are the three most widely used GNN types and combine neighbours in different
+ways: a fixed average weighted by node degree (GCN), a learned mix of the node and the mean of its neighbours
+(GraphSAGE), and learned attention weights per neighbour (GAT).
+
+\subsection{Models}
+\textbf{Feature-only models.} Logistic regression (LR; $C=1$, balanced class weights, standard scaling fit on
+training nodes), Random Forest (RF; 100 trees, no depth limit, balanced class weights) and a two-layer MLP.
+
+\textbf{GNNs.} GCN, GraphSAGE and GAT (4 attention heads). All neural models share one architecture: two layers,
+64 hidden units, dropout 0.3, ReLU, AdamW, full-batch training and an inverse-frequency class-weighted loss.
+
+\textbf{Edge views (RQ3).} Each GNN is trained with six views of the edges:
+\emph{real} (true edges, made undirected); \emph{shuffled} (control: the destination of every edge is shuffled
+within its time step, which keeps the edge count and every node's in- and out-degree; then made undirected exactly
+like the real graph); \emph{none} (control: no edges, so the GNN sees each transaction alone); and three directed
+views of the true graph: \emph{money direction} (a node receives messages from its payers), \emph{reversed}
+(from its payees) and \emph{both directions} (separate weights for each direction).
+
+\textbf{Network columns and hybrid (RQ4).} LR, RF and the MLP are trained on local or all features plus one or
+more groups from Table~\ref{tab:groups}. RF on features plus the GNN embedding is our \emph{hybrid}, the
+``AF+NE'' setting of Weber et al.~\cite{weber2019}. The comparison is fair: the hybrid uses the same RF settings,
+seeds and split as plain RF and differs only in the 64 added columns. Two controls test whether a gain comes from
+the real graph: structure and chain columns computed on the \emph{shuffled} graph, and the embedding of the same
+GNN trained \emph{without edges}. If a control gains as much as the real version, the gain is not caused by the
+network.
+
+\subsection{Training, early stopping and selection}
+Our original neural recipe (learning rate $10^{-3}$, at most 200 epochs, early stopping after 20 epochs
+without a better validation F1) often stopped while validation was still improving. We compared four longer
+recipes (learning rate $3\cdot10^{-3}$ or $10^{-2}$, weight decay 0 or $5\cdot10^{-4}$, up to 1000 epochs, no stop
+before epoch 100, patience 100 on validation PR-AUC) and chose one per model by mean validation PR-AUC. The
+weights of the best validation epoch are restored. The edge view of each GNN and the embedding source were also
+chosen on validation PR-AUC. All choices were committed before any test score was computed. This is a small
+recipe selection with a fixed architecture, not a full hyperparameter search.
+
+\subsection{Threshold, class imbalance and rolling retraining}
+\label{sec:rolling}
+Because illicit cases are rare, every model uses balanced class weights: in training, one illicit case counts
+about eight times as much as one licit case. The F1 decision threshold is chosen to maximise illicit F1 on validation and applied unchanged to test;
+the same rule is used for every model.
+
+Rolling retraining (RQ5) is a separate protocol. To score test step $t$ ($35\le t\le49$), a model is trained on
+steps $1\ldots t-6$, early-stopped and thresholded on steps $t-5\ldots t-1$, and applied once to step $t$. A step
+is never trained, stopped or thresholded on its own labels, and new labels reach training five steps late. At
+$t=35$ the windows equal the static split.
+
+\section{Experimental Setup}
+\textbf{Metrics.} The primary metric is illicit-class F1. We also report PR-AUC (threshold-free ranking
+quality; a random ranking scores the illicit share, 0.065), Precision@100 (the share of truly illicit transactions
+among the 100 highest-scored labelled test transactions, a daily analyst budget), the mean per-step F1 before
+(steps 35--42) and after (43--49) the shutdown, and calibration (Brier score; ECE with 10 equal-width bins).
+Precision@$k$ ranks labelled test nodes only, because unknown nodes have no ground truth.
+
+\textbf{Seeds and reporting.} Every configuration is run with seeds 42, 43 and 44. We report the mean and the
+standard deviation (population std) of these three runs and keep every seed, including weak ones. LR is
+deterministic, so its std is zero.
+
+\textbf{Runs.} The study has 885 runs: 120 recipe runs, 114 edge-view runs and 144 feature-variant runs that are
+scored on validation only; 282 final runs that retrain every frozen configuration and score test once; and 225
+rolling runs (5 configurations $\times$ 3 seeds $\times$ 15 test steps). Each run folder stores
+\texttt{config.json}, \texttt{metrics.json}, \texttt{per\_timestep.csv} and the training curve; every table and
+figure in this paper is generated from these files by scripts in the repository.
+
+\textbf{Compute.} Our shared pipeline and our first fixed-default comparison ran on an NVIDIA A100 20\,GB
+MIG slice (Hyperstack, Slurm). Slurm job 135 (13 December 2026, 22\,min\,6\,s) completed 90 static final
+evaluations and 12 rolling experiments; its checkpoint archive is kept outside Git. The numbers in this paper come
+from our follow-up study described above, run on one NVIDIA RTX 4060 laptop GPU (3.3 GPU-hours in total), with
+pinned requirements and fixed seeds.
+
+\textbf{No test-set leakage.} (i) Training uses only steps 1--29, and no edge crosses a time step, so no test node
+or edge reaches training. (ii) Every threshold, recipe, edge view and embedding source was chosen on validation.
+(iii) These choices were committed (commit \texttt{29f92ad}) before the test phase was run and committed
+(\texttt{dab6080}); test scores were never used to choose anything. (iv) Out-of-fold embeddings keep training
+nodes from receiving embeddings of a network that saw their labels. One caveat: the earlier job~135 had already
+scored the test period with fixed defaults, so the test steps were not completely unseen by us when this
+study was designed (Section~\ref{sec:limits}).
+
+\section{Results}
+\subsection{Main comparison (RQ1, RQ2)}
+Table~\ref{tab:main} and Fig.~\ref{fig:main} compare all models on the test steps 35--49. For each GNN the edge
+view is the one with the best validation PR-AUC. Random Forest is clearly the best model: test F1 0.762 with
+local and 0.759 with all features, PR-AUC 0.778, and Precision@100 of 1.000 in every seed, against 0.065 for a
+random list. The best GNN is GAT with reversed edges on local features (F1 0.610 $\pm$ 0.074, PR-AUC 0.528).
+
+Removing the 72 aggregate features (RQ2) does not change the ranking. RF scores the same with 93 or 165 features,
+and the GNNs stay below RF with both sets. This differs from Weber et al., where the aggregates lifted RF from 0.694
+to 0.788~\cite{weber2019}; their split and RF settings differ from ours. Every neural
+model scores a higher test F1 with local features but a higher Precision@100 with all features. The hybrid
+(RF + GNN embedding) reaches the highest F1 with all features, 0.787 $\pm$ 0.015 versus 0.759 for plain RF, but a
+same-seed re-run gives only 0.764 (Section~\ref{sec:rq4}); with local features it gives no gain (0.762 vs.\ 0.762). Its PR-AUC and Precision@100 equal those of plain RF.
+
+\begin{table*}[t]
+\caption{Main comparison. Every column is measured on the \textbf{test steps 35--49}; mean $\pm$ std over seeds 42,
+43 and 44. For each GNN the edge view was chosen on validation PR-AUC. A random ranking has PR-AUC and Precision@100
+of 0.065. The last two columns give the mean per-step test F1 before and after the dark-market shutdown (RQ5).}
+\label{tab:main}
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lllccccccc}
+\toprule
+ & & & \multicolumn{5}{c}{Test, steps 35--49} & \multicolumn{2}{c}{Test per-step F1} \\
+\cmidrule(lr){4-8}\cmidrule(lr){9-10}
+Model & Features & Edges / extra columns & Illicit F1 & PR-AUC & Prec@100 & Brier & ECE & 35--42 & 43--49 \\
+\midrule
+Logistic regression & local (93) & none & \pmstd{0.387}{0.000} & \pmstd{0.182}{0.000} & \pmstd{0.050}{0.000} & 0.284 & 0.361 & 0.517 & 0.061 \\
+Logistic regression & all (165) & none & \pmstd{0.307}{0.000} & \pmstd{0.203}{0.000} & \pmstd{0.110}{0.000} & 0.329 & 0.362 & 0.419 & 0.152 \\
+MLP & local (93) & none & \pmstd{0.540}{0.054} & \pmstd{0.389}{0.025} & \pmstd{0.000}{0.000} & 0.163 & 0.212 & 0.722 & 0.011 \\
+MLP & all (165) & none & \pmstd{0.498}{0.050} & \pmstd{0.339}{0.044} & \pmstd{0.120}{0.042} & 0.065 & 0.062 & 0.552 & 0.029 \\
+GCN & local (93) & real, reversed direction & \pmstd{0.547}{0.030} & \pmstd{0.436}{0.067} & \pmstd{0.600}{0.149} & 0.141 & 0.181 & 0.657 & 0.001 \\
+GCN & all (165) & real, both directions & \pmstd{0.486}{0.013} & \pmstd{0.474}{0.020} & \pmstd{0.777}{0.069} & 0.107 & 0.118 & 0.549 & 0.030 \\
+GraphSAGE & local (93) & real, reversed direction & \pmstd{0.584}{0.007} & \pmstd{0.386}{0.011} & \pmstd{0.240}{0.332} & 0.120 & 0.149 & 0.741 & 0.015 \\
+GraphSAGE & all (165) & real, undirected & \pmstd{0.568}{0.023} & \pmstd{0.520}{0.024} & \pmstd{0.847}{0.053} & 0.067 & 0.070 & 0.626 & 0.027 \\
+GAT & local (93) & real, reversed direction & \pmstd{0.610}{0.074} & \pmstd{0.528}{0.079} & \pmstd{0.413}{0.292} & 0.140 & 0.192 & 0.728 & 0.027 \\
+GAT & all (165) & real, reversed direction & \pmstd{0.519}{0.007} & \pmstd{0.487}{0.052} & \pmstd{0.897}{0.104} & 0.063 & 0.063 & 0.546 & 0.048 \\
+Random forest & local (93) & none & \pmstd{0.762}{0.005} & \pmstd{0.778}{0.001} & \pmstd{1.000}{0.000} & 0.035 & 0.056 & 0.844 & 0.033 \\
+Random forest & all (165) & none & \pmstd{0.759}{0.015} & \pmstd{0.778}{0.004} & \pmstd{1.000}{0.000} & 0.034 & 0.067 & 0.838 & 0.029 \\
+Hybrid: RF + GNN emb. & local (93) & + 64 GraphSAGE columns & \pmstd{0.762}{0.013} & \pmstd{0.777}{0.001} & \pmstd{1.000}{0.000} & 0.034 & 0.064 & 0.842 & 0.026 \\
+Hybrid: RF + GNN emb. & all (165) & + 64 GraphSAGE columns & \pmstd{0.787}{0.015} & \pmstd{0.778}{0.001} & \pmstd{1.000}{0.000} & 0.033 & 0.077 & 0.854 & 0.044 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/rq1_main_comparison.pdf}
+\caption{Test illicit F1 and test PR-AUC (steps 35--49) per model with local (93) and all (165) features; bar =
+mean over seeds 42, 43 and 44, whisker = $\pm$ std. The variant of each model was chosen on validation. Dotted
+line: PR-AUC of a random ranking (0.065).}
+\label{fig:main}
+\end{figure*}
+
+\subsection{Overfitting and drift: why test scores fall}
+\label{sec:overfit}
+Table~\ref{tab:gap} gives the final models on all three splits. Most models score lower on validation than on
+training (logistic regression, which underfits, is the exception), and every model scores far lower on test than
+on validation. We find three causes.
+
+\textbf{(1) The models overfit the training data.} RF reaches a training F1 of 1.000 against 0.961 on validation.
+Its trees have seen every training case, so its training score is not a fair measure, but the gap shows that it
+memorises the training period. GraphSAGE with all features reaches 0.996 on training and 0.894 on validation. The
+training curves (Fig.~\ref{fig:curves}) show the same: at the kept epoch the validation loss is 3 to 42 times the
+training loss (all features, three seeds), and for GraphSAGE the validation loss is lowest at epochs 245--427 and
+then rises while validation PR-AUC still creeps up; the MLP shows the same pattern in a milder form. Later epochs
+therefore mostly make the model more confident on cases it has already learned. Early stopping keeps the epoch with
+the best validation PR-AUC, because our goal is ranking; the price is slightly over-confident scores. GCN behaves
+differently: its validation loss jumps up and down (lowest at about 0.32 near epoch 88, later up to about 0.7 for
+seed 42), which points to unstable training with its large learning rate ($10^{-2}$) rather than steady
+overfitting. GAT overfits least: its validation loss barely rises after its minimum. Not all of the gap is
+memorisation: validation comes from a later period with a higher illicit share (16.8\% vs.\ 10.9\%) and
+distinguishable features (Table~\ref{tab:drift}), so even a model that memorised nothing would score lower there.
+Likely reasons for the overfitting, from our data:
+\begin{itemize}
+\item \emph{Few positive cases.} The models learn ``illicit'' from 2,871 examples, almost half of them from six
+time steps, and the class weights make each of them count eight times. A flexible model can fit them one by one.
+\item \emph{Many, partly redundant features.} The 72 aggregates summarise the neighbours' local features, and the
+372 chain columns repeat that information again. With all 165 features every neural model fits training better
+but validation no better, and test worse (MLP: train 0.954 vs.\ 0.919 with local features, validation 0.879 vs.\
+0.921, test 0.498 vs.\ 0.540). LR with chain columns gains on validation (0.701 $\to$ 0.811) but loses on test
+(0.387 $\to$ 0.292).
+\item \emph{High capacity and long training.} RF trees have no depth limit, and neural models train for up to 1000
+epochs. Early stopping limits this but does not remove it.
+\item \emph{Selection on validation.} The threshold, the recipe, the edge view and the embedding source were all
+chosen on the same five validation steps with 591 illicit cases, so validation scores are optimistic. This is a
+mild overfitting to validation.
+\end{itemize}
+
+\textbf{Does regularisation help? (validation only).} Before the study we ran a regularisation check with the
+original short recipe (seed 42; three seeds for some settings), scored on validation only. A Random Forest with
+depth at most 12 and at least 5 cases per leaf fits the training data less (train F1 0.987 instead of 0.999 with
+all features, mean of three seeds), so the train--validation gap shrinks from 0.028 to 0.016, but validation F1 stays
+the same (0.971); with local features it is 0.959 instead of 0.961. Stronger regularisation of logistic
+regression ($C=0.1$ or $0.01$ instead of 1) lowers validation F1 (local: 0.701 $\to$ 0.641 and 0.616), because LR
+already underfits. For the GNNs, dropout 0.5 with weight decay $10^{-4}$ or $10^{-3}$ changed validation F1, compared with the same
+short recipe without them, by $-$0.174 to +0.043, and by at most 0.012 in 9 of 12 settings. Only the MLP gained clearly (local: 0.594 $\to$
+0.833, one seed). Training longer did much more than regularising: with the selected recipes, validation F1 rose
+from 0.634 to 0.879 for the MLP and from 0.768 to 0.894 for GraphSAGE (all features). Every final neural
+configuration beats every regularised setting of the same model on validation (for example
+MLP with local features: 0.921 vs.\ 0.833), and the shallower RF only ties the default, so we kept dropout 0.3 and
+the default RF. The regularised
+settings were never scored on test, so we cannot say whether a less memorising model would cope better with the
+drift described next.
+
+\textbf{(2) The data change over time (drift).} Overfitting does not explain why RF (local features) loses most of its F1
+only after step 43: its mean per-step F1 is 0.936 on validation, 0.844 on steps 35--42 and 0.033 on steps 43--49. We see three
+kinds of change.
+(a) \emph{Feature drift.} Table~\ref{tab:drift} trains a Random Forest only to tell two periods apart from the 93
+local features. It does so almost perfectly for every pair (ROC-AUC 0.926--0.993), even for the first and second
+half of the training steps (0.962). The feature distribution changes all the time, and this alone does not break
+RF, which still works on steps 35--42.
+(b) \emph{Label shift.} The illicit share moves from 10.9\% (train) to 16.8\% (validation), 9.2\% (steps 35--42)
+and 2.5\% (steps 43--49), while the decision threshold stays the one chosen on validation.
+(c) \emph{Concept drift after step 43}, i.e.\ a change in what illicit transactions look like. Before step 43 the 20
+transactions that RF ranks most suspicious in each step are all illicit (mean Precision@20 1.000); after it they
+are almost never illicit (0.021, while 2.5\% of labelled transactions are illicit). RF no longer recognises the new
+illicit transactions. Even rolling retraining, which sees labels up to five steps old, reaches a PR-AUC of at most
+0.27 after the shutdown (Table~\ref{tab:rolling}). Because the features are anonymised we cannot say what changed;
+the drift check is as high for illicit as for licit transactions (0.996 vs.\ 0.995), so it cannot isolate the cause.
+
+\textbf{(3) Very few cases after step 43} (169 in seven steps), so per-step F1 there is noisy.
+
+In short, the models do overfit the training period, and validation over-promises test performance. The far
+larger loss after step 43, however, comes from a change in the data that no static model in our study handles.
+
+\begin{table}[t]
+\caption{Illicit F1 of the final models on train (steps 1--29), validation (30--34) and test (35--49); mean over
+seeds 42, 43 and 44, all at the threshold chosen on validation. RF train scores are in-sample (the trees have seen
+these cases), so they show memorisation, not generalisation.}
+\label{tab:gap}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llccc}
+\toprule
+Model & Features, edges & Train & Validation & Test \\
+\midrule
+Logistic regression & local & 0.591 & 0.701 & 0.387 \\
+MLP & local & 0.919 & 0.921 & 0.540 \\
+MLP & all & 0.954 & 0.879 & 0.498 \\
+GCN & all, both directions & 0.965 & 0.841 & 0.486 \\
+GraphSAGE & all, real & 0.996 & 0.894 & 0.568 \\
+GAT & local, reversed & 0.890 & 0.879 & 0.610 \\
+GAT & all, reversed & 0.959 & 0.874 & 0.519 \\
+Random forest & local & 1.000 & 0.961 & 0.762 \\
+Random forest & all & 0.999 & 0.971 & 0.759 \\
+Hybrid (RF + GNN emb.) & all & 0.999 & 0.970 & 0.787 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Drift check (``adversarial validation''): ROC-AUC of a Random Forest (100 trees, at least 5 cases per
+leaf, seed 42) that tells period A from period B using only the 93 local features; half of the transactions are
+used for fitting, half for scoring. 0.5 = the periods look alike, 1.0 = fully separable. The last two rows use
+labels only to select transactions. Descriptive; nothing was chosen with it.}
+\label{tab:drift}
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llrc}
+\toprule
+Period A & Period B & Transactions (A / B) & ROC-AUC \\
+\midrule
+steps 1--14 & steps 15--29 & 70,990 / 49,814 & 0.962 \\
+train 1--29 & validation 30--34 & 120,804 / 15,461 & 0.975 \\
+train 1--29 & test 35--42 & 120,804 / 37,820 & 0.993 \\
+train 1--29 & test 43--49 & 120,804 / 29,684 & 0.990 \\
+test 35--42 & test 43--49 & 37,820 / 29,684 & 0.926 \\
+illicit: train & illicit: test 43--49 & 2,871 / 169 & 0.996 \\
+licit: train & licit: test 43--49 & 23,510 / 6,518 & 0.995 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/training_curves_all.pdf}
+\caption{Training curves of the final neural models with all features (seed 42). Top: unweighted cross-entropy
+loss; bottom: PR-AUC; blue = train (steps 1--29), orange = validation (steps 30--34). Dotted line: the epoch whose
+weights are kept (best validation PR-AUC).}
+\label{fig:curves}
+\end{figure*}
+
+\subsection{Does a GNN use the real graph? (RQ3)}
+Table~\ref{tab:edges} and Fig.~\ref{fig:edges} show every GNN under every edge view. Shuffling the edges hurts
+every GNN in all six model/feature pairs: the mean test F1 falls from 0.509 (real, undirected) to 0.372 (shuffled).
+The real network therefore carries information that a random network with the same degrees does not. However, the
+same GNNs without any edges reach a mean of 0.544, higher than with real undirected edges. Edge direction matters:
+the best view of the real graph (undirected or directed) beats the no-edge model in five of six pairs (for example GraphSAGE with local features and
+money direction: 0.652 vs.\ 0.616), but picking the best view after seeing test scores is optimistic. The views
+chosen on validation beat their no-edge versions in only two of six pairs (GraphSAGE all, GAT local).
+
+\begin{table}[t]
+\caption{Test illicit F1 (steps 35--49) of each GNN under each edge view; mean over seeds 42, 43 and 44. Shuffled
+and none are controls; ``money'', ``reversed'' and ``both'' are directed views of the real graph.}
+\label{tab:edges}
+\centering\footnotesize
+\setlength{\tabcolsep}{2.3pt}
+\begin{tabular}{llcccccc}
+\toprule
+Model & Feat. & none & real & shuffled & money & reversed & both \\
+\midrule
+GCN & local & 0.596 & 0.359 & 0.241 & 0.354 & 0.547 & 0.431 \\
+GCN & all & 0.521 & 0.536 & 0.279 & 0.404 & 0.465 & 0.486 \\
+SAGE & local & 0.616 & 0.559 & 0.463 & 0.652 & 0.584 & 0.633 \\
+SAGE & all & 0.479 & 0.568 & 0.469 & 0.457 & 0.525 & 0.498 \\
+GAT & local & 0.526 & 0.571 & 0.387 & 0.487 & 0.610 & 0.559 \\
+GAT & all & 0.527 & 0.462 & 0.393 & 0.477 & 0.519 & 0.551 \\
+\midrule
+\multicolumn{2}{l}{Mean of 6} & 0.544 & 0.509 & 0.372 & 0.472 & 0.542 & 0.526 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/rq3_edges_test_illicit_f1.pdf}
+\caption{Test illicit F1 (steps 35--49) of GCN, GraphSAGE and GAT under each edge view. Bar = mean over seeds 42,
+43 and 44 (value printed), whisker = $\pm$ std. Grey bars are controls (no edges, shuffled edges). Dotted line: the
+same model without edges.}
+\label{fig:edges}
+\end{figure*}
+
+\subsection{Network columns and the hybrid model (RQ4)}\label{sec:rq4}
+Fig.~\ref{fig:features} adds network information to the feature-only models. For RF
+the gains on test are small, and the controls support only part of them. Chain columns lift RF with local features from 0.762 to
+0.789 $\pm$ 0.010, higher in all three seeds, while the same columns from the shuffled graph give 0.758. The GNN
+embedding lifts RF with all features from 0.759 to 0.787, while an embedding trained without edges gives 0.771:
+about half of this gain is explained by the real graph. Gains do not add up: RF with all features plus chain
+columns scores 0.749, and RF with all five groups (606 columns) 0.767.
+
+For logistic regression the picture is different. The GNN embedding raises LR with local features from 0.387 to
+0.418, but the embedding of a network trained \emph{without edges} raises it further, to 0.519. The gain comes
+from the non-linear transformation, not from the graph. Chain columns even lower LR (local: 0.387 $\to$ 0.292)
+while raising its validation F1 (0.701 $\to$ 0.811). The MLP gains nothing reliable from any network column, and
+its shuffled controls fall well below its baseline.
+
+\textbf{Is the RF gain real?} The evidence is weak. (i) Validation did not show it: on validation the chain
+columns change RF F1 by only +0.001 to +0.002 per seed, and the GNN embedding by $-$0.003 to +0.002, so choosing
+on validation, we could not have known that these columns help. (ii) On test the gain varies by seed:
++0.030, +0.040 and +0.009 for the chain columns; +0.004, +0.020 and +0.061 for the embedding. (iii) Three seeds
+allow no significance test, and all seeds share one test period, so the gain may belong to this period.
+(iv) The columns have a cost: 372 extra columns computed from two hops of the graph, or a trained GNN.
+(v) The embedding gain is not repeatable: a same-seed re-run gave 0.770, 0.764 and 0.758 (mean 0.764, +0.005
+over plain RF), as GPU training is not bit-identical (Section~\ref{sec:limits}, item 9). RF + chain reproduced exactly. We
+therefore read the RF results as ``the graph may add a little'', not as proof that it does.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/rq2_rq4_features_test_illicit_f1.pdf}
+\caption{Test illicit F1 (steps 35--49) of the same model with and without network columns. Bar = mean over seeds
+42, 43 and 44 (value printed), whisker = $\pm$ std. Grey bars are controls. Dotted line: the baseline without network
+columns. Column counts in brackets.}
+\label{fig:features}
+\end{figure*}
+
+What does the RF gain mean for an analyst? At the threshold chosen on validation, RF with local features flags on
+average 772 of the 1,083 illicit test transactions with 170 false alarms; with chain columns it flags 773 with 105
+false alarms (38\% fewer). These counts are derived from the stored test precision and recall. The reduction
+appears in every seed, but its size varies widely: 185$\to$110, 174$\to$66 and 151$\to$139 false alarms (41\%,
+62\% and 8\%).
+
+\subsection{Regime shift at step 43 (RQ5)}
+The last two columns of Table~\ref{tab:main} split the test steps at the dark-market shutdown. Every model
+collapses: RF drops from a mean per-step F1 of 0.844 (steps 35--42) to 0.033 (steps 43--49), and no model in
+Table~\ref{tab:main} exceeds 0.152 after the shutdown. The test steps hold 914 illicit transactions before step 43 and only 169 after
+it, with as few as 2 and 5 in steps 46 and 45 (Fig.~\ref{fig:rolling}), so per-step F1 after the shutdown is noisy.
+
+Table~\ref{tab:rolling} reports rolling retraining as a separate protocol. Retraining helps the strongest models:
+RF with all features rises from 0.029 to 0.186 after the shutdown and the MLP from 0.029 to 0.171. It does not help
+every model: LR with all features falls from 0.152 to 0.075, and GraphSAGE rises only to 0.045. Even with
+retraining, post-shutdown F1 stays far below the pre-shutdown level; the rolling PR-AUC after step 43 is at most
+0.271.
+
+
+\begin{table}[t]
+\caption{Rolling retraining vs.\ the static model (trained once): mean per-step test F1 before (35--42) and after
+(43--49) the shutdown, and rolling test PR-AUC after it; mean over seeds 42, 43 and 44 (std of rolling F1 after
+43 in small print). Separate protocol.}
+\label{tab:rolling}
+\centering\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lccccc}
+\toprule
+ & \multicolumn{2}{c}{Static F1} & \multicolumn{2}{c}{Rolling F1} & Roll. PR-AUC \\
+Configuration & 35--42 & 43--49 & 35--42 & 43--49 & 43--49 \\
+\midrule
+RF, all & 0.838 & 0.029 & 0.878 & \pmstd{0.186}{0.005} & 0.268 \\
+MLP, all & 0.552 & 0.029 & 0.693 & \pmstd{0.171}{0.015} & 0.271 \\
+LR, all & 0.419 & 0.152 & 0.488 & \pmstd{0.075}{0.000} & 0.225 \\
+LR, all + chain & 0.453 & 0.045 & 0.504 & \pmstd{0.124}{0.000} & 0.200 \\
+SAGE, local, reversed & 0.741 & 0.015 & 0.788 & \pmstd{0.045}{0.005} & 0.131 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/rq5_static_vs_rolling.pdf}
+\caption{Per-step test illicit F1, trained once (grey) vs.\ rolling retraining (blue), mean over seeds 42, 43 and
+44. Rolling: step $t$ is scored by a model trained on steps $1\ldots t-6$, with early stopping and threshold on
+$t-5\ldots t-1$. Dotted line: dark-market shutdown at step 43. Bottom right: illicit transactions per test step.}
+\label{fig:rolling}
+\end{figure*}
+
+\subsection{Domain metrics: ranking and calibration (RQ6)}
+For a review budget of 100 alerts, RF and the hybrid return 100 truly illicit transactions in every seed
+(Precision@100 = 1.000, Table~\ref{tab:main}), against 6.5 expected from a random list. This list is pooled
+over all test steps and is dominated by the period before the shutdown, which holds 914 of the 1,083 illicit test
+cases; after the shutdown, RF's top-20 list per step is almost never illicit (mean Precision@20 0.021). The GNNs are much less
+reliable at the top of the list: their Precision@100 ranges from 0.240 $\pm$ 0.332 (GraphSAGE local) to
+0.897 $\pm$ 0.104 (GAT all), and the large std shows that the top of the list changes from seed to seed. The MLP with local features ranks no
+illicit transaction among its top 100 in any seed, although its F1 is 0.540: a reasonable F1 does not guarantee
+a useful top of the list.
+
+RF and the hybrid also have the lowest Brier scores (0.033--0.035). Fig.~\ref{fig:reliability} shows the
+reliability diagram. Logistic regression is badly calibrated (test ECE 0.36): it gives far too high illicit scores, as
+expected from balanced class weights that push minority-class scores up. The MLP, GraphSAGE and GAT with all features have a low ECE
+(0.062--0.070), similar to RF (0.067), but good calibration does not mean good ranking: their PR-AUC is only
+0.34--0.52. No model was recalibrated, so raw scores should be read as ranks, not as probabilities of criminal
+activity.
+
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/rq6_calibration_reliability.pdf}
+\caption{Reliability diagram on the test steps 35--49, all features, bins pooled over seeds 42, 43 and 44. Dashed:
+perfect calibration. Bottom: labelled test transactions per bin (log scale). Raw scores, no recalibration.}
+\label{fig:reliability}
+\end{figure}
+
+\section{Discussion and Limitations}
+\label{sec:limits}
+\textbf{Does the network matter?} Only a little, and not reliably. The shuffled-edge control shows that the
+real network carries signal: every GNN does worse on a randomly rewired graph (Table~\ref{tab:edges}). But no GNN
+turns this signal into better detection than RF on plain features, and on average the GNNs do no better with real
+edges than with none. For RF, real network columns add up to about 0.03 F1 on test, but validation did not show this
+gain, it varies by seed, and it does not add up across column groups. This agrees with Weber et
+al.~\cite{weber2019} and Maganti~\cite{maganti2026}; unlike~\cite{maganti2026}, we never find shuffled edges better
+than the real graph. The 72 aggregate features already summarise the one-hop neighbourhood, which may explain why
+learned message passing adds little on top of them.
+
+\textbf{More columns are not better.} RF does not improve when all groups are stacked (606 columns: 0.767), and LR
+and the neural models fit the training period better but the test period worse when the aggregates or chain
+columns are added
+(Section~\ref{sec:overfit}). With few illicit labels and a changing ecosystem, a small set of informative columns is
+safer than many weak ones.
+
+\textbf{Practical implications for compliance teams.} (1) A Random Forest on transaction features was the best
+model we tested and is cheap to train. Its pooled top-100 test list was entirely illicit, but after the shutdown its
+per-step top-20 list was almost never illicit. (2) Network columns may reduce false alarms, but the effect was not
+visible on validation and varied between seeds; it should be tested on a team's own data before use. (3) The
+largest risk is a change in criminal behaviour: a model with excellent validation scores can fail after an event
+such as a market shutdown. Teams should monitor precision per period, retrain as new labels arrive and keep human
+review in the loop. (4) Scores are not calibrated probabilities; they should be used to rank alerts.
+
+\textbf{Where it could be used, and future work.} The natural place is the alert queue of an exchange or a
+blockchain-analytics provider: score each new transaction, show analysts the top of the list and feed their
+decisions back as labels. Our results suggest four next steps: test on newer and wallet-level data such as
+Elliptic++~\cite{elmougy2023}; recalibrate scores on recent periods; detect drift early, so that retraining starts
+before performance collapses; and study how the label delay of a real bank changes the benefit of retraining.
+
+\textbf{Limitations.} (1) One data set from one period, with anonymised features, so we cannot explain which
+transaction properties drive the predictions; no edge links two time steps, so flows spanning weeks are missing. (2) Labels cover only 23\% of nodes; metrics describe labelled
+transactions only. (3) The aggregate features were computed by the data set authors; the local-feature runs show
+our conclusions without them. (4) Only three seeds; the std is a rough indication, not a significance test.
+(5) One fixed neural architecture and a small recipe selection; a full hyperparameter search might change the GNN
+numbers. (6) Validation precedes the shift, so it cannot guide choices for the post-shift period. (7) After step 43
+there are only 2--56 illicit cases per step, so per-step F1 is noisy; PR-AUC and Precision@100 are reported next to
+it. (8) Rolling retraining assumes labels arrive five steps late. (9) GPU training is not bit-identical even with fixed
+seeds (the order of parallel additions changes between runs): a same-seed re-run left RF, LR, MLP and chain
+columns unchanged but moved single-seed test F1 of GNN-based models by up to 0.065. (10) The drift check shows that periods differ, but not why, because
+the features are anonymised. Regularised variants were compared on validation only. (11) The test steps had
+already been scored once in our earlier fixed-default job 135, before this study was designed. All study
+choices were made on validation and frozen before the study's test phase, but the test set was not strictly unseen
+by the authors.
+
+\textbf{Demo.} A local analyst workspace (\texttt{app/}) scores historical transactions with saved checkpoints and
+shows their connections; it is not a live service.
+
+\section{Conclusion}
+On the Elliptic data set under a strict temporal split, the transaction network carries real signal, but GNNs do
+not beat a Random Forest on plain transaction features. Network columns and GNN embeddings add at most about 0.03
+F1 to RF (the embedding gain was not repeatable); controls show that only part of this gain comes from the real graph, and validation did not show it.
+All models overfit the training period to some degree, but the main failure is temporal shift: after the
+dark-market shutdown at step 43 every model collapses, its top-ranked transactions are almost never illicit, and
+rolling retraining recovers only a small part of the loss. For compliance teams, a
+simple, well-ranked model with monitoring and regular retraining is a better investment than a more complex graph
+model.
+
+\section*{Tools and Acknowledgements}
+\textbf{Contributions.} Gunel Garayzada: GCN and MLP, data pipeline, shared training loop, checkpointing,
+reproducible experiment orchestration (\texttt{make} targets, Slurm job 135) and the demo workspace. Kheyransa
+Gorchuyeva: GraphSAGE, LR and RF baselines, the edge-shuffle ablation, graph processing and the regularisation check. Zhala Afandiyeva: GAT,
+the feature ablation and the calibration module (Brier, ECE, reliability diagram). Nazrin Burziyeva: the hybrid
+model with out-of-fold embeddings, the regime-shift and rolling-retraining study, Precision@$k$ and per-step
+metrics, report figures, and the follow-up graph study reported here.
+
+\textbf{Tools.} Python, PyTorch, PyTorch Geometric, scikit-learn, pandas and matplotlib; Slurm on the AI Academy
+GPU environment; Git and GitHub. The Elliptic data set is used under its CC BY-NC-ND 4.0 licence for non-commercial
+academic work with attribution and is not redistributed (a download script is provided).
+
+\textbf{AI assistance.} We used an AI assistant (Claude, Anthropic) to help write and review code, to draft and
+edit the text of this paper and to prepare figures and tables from our result files. Every number in this paper
+comes from the run files in the repository. The authors checked the results, understand every method and result
+reported here, and can defend them.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

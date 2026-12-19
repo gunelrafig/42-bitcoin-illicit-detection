@@ -1,0 +1,5 @@
+period,illicit,licit,unknown,transactions,labelled,illicit_share_of_labelled,labelled_share,edges
+train (1-29),2871,23510,94423,120804,26381,0.1088,0.2184,140223
+validation (30-34),591,2922,11948,15461,3513,0.1682,0.2272,16620
+test before shutdown (35-42),914,9069,27837,37820,9983,0.0916,0.264,43853
+test after shutdown (43-49),169,6518,22997,29684,6687,0.0253,0.2253,33659

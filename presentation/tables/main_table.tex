@@ -1,0 +1,16 @@
+LR & local (93) & -- & 0.261 & 0.749 & 0.387\,{\scriptsize$\pm$0.000} & 0.182 & 0.050 \\
+LR & all (165) & -- & 0.192 & \textbf{0.765} & 0.307\,{\scriptsize$\pm$0.000} & 0.203 & 0.110 \\
+\midrule
+MLP & local & none & 0.431 & 0.733 & 0.540\,{\scriptsize$\pm$0.054} & 0.389 & 0.000 \\
+MLP & all & none & 0.463 & 0.541 & 0.498\,{\scriptsize$\pm$0.050} & 0.339 & 0.120 \\
+GCN & local & reversed & 0.509 & 0.596 & 0.547\,{\scriptsize$\pm$0.030} & 0.436 & 0.600 \\
+GCN & all & both dir. & 0.391 & 0.641 & 0.486\,{\scriptsize$\pm$0.013} & 0.474 & 0.777 \\
+GraphSAGE & local & reversed & 0.525 & 0.661 & 0.584\,{\scriptsize$\pm$0.007} & 0.386 & 0.240 \\
+GraphSAGE & all & real & 0.545 & 0.597 & 0.568\,{\scriptsize$\pm$0.023} & 0.520 & 0.847 \\
+GAT & local & reversed & 0.555 & 0.697 & 0.610\,{\scriptsize$\pm$0.074} & 0.528 & 0.413 \\
+GAT & all & reversed & 0.483 & 0.571 & 0.519\,{\scriptsize$\pm$0.007} & 0.487 & 0.897 \\
+\midrule
+RF & local & -- & 0.820 & 0.713 & 0.762\,{\scriptsize$\pm$0.005} & 0.778 & \textbf{1.000} \\
+RF & all & -- & 0.804 & 0.720 & 0.759\,{\scriptsize$\pm$0.015} & 0.778 & \textbf{1.000} \\
+RF + chain (372) & local & real, 2 hops & 0.882 & 0.714 & \textbf{0.789}\,{\scriptsize$\pm$0.010} & \textbf{0.787} & \textbf{1.000} \\
+RF + GNN emb. (64) & all & real, 2 hops & \textbf{0.892} & 0.706 & 0.787\,{\scriptsize$\pm$0.015} & 0.778 & \textbf{1.000} \\

@@ -1,0 +1,116 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,landscape,margin=1.2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{array,tabularx,booktabs}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\tbc}{\textcolor{red}{to be confirmed}}
+\newcommand{\f}[1]{\texttt{\scriptsize #1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlength{\parindent}{0pt}
+\setlist{nosep,leftmargin=*}
+
+\begin{document}
+
+{\LARGE\bfseries Contribution report}\par\smallskip
+{\large Team 42 (Team 19, section M503) \textemdash{} \emph{Does the Network Matter? Detecting Illicit Bitcoin Transactions with
+Graph Neural Networks under Temporal Shift}}\par\smallskip
+Repository: \url{https://github.com/gunelrafig/42-bitcoin-illicit-detection}. Members are listed by surname.
+File names and pull requests (PR) refer to that repository; they can be checked against its Git history.
+
+\bigskip
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}L{2.3cm}L{3.2cm}YL{3.5cm}L{4.2cm}L{2.1cm}L{4.1cm}@{}}
+\toprule
+\textbf{Member Name} & \textbf{Module owned} & \textbf{Code} & \textbf{Report Sections} & \textbf{Experiments} & \textbf{Slides} & \textbf{Other} \\
+\midrule
+Afandiyeva, Zhala &
+GAT model; feature ablation (93 local vs 165 all); calibration &
+GAT in \f{src/models.py} and its registration in \f{scripts/train.py}; \f{src/calibration.py} (Brier, ECE);
+\f{src/plots\_calibration.py} (reliability diagram); \f{src/ablation.py}; \f{tests/test\_calibration.py};
+GAT in \f{scripts/check\_interfaces.py}. PR \#7, \#8. &
+Reviewed the GAT, feature-ablation and calibration parts of Method and Results &
+GAT runs; feature ablation local vs all; calibration analysis (Brier, ECE, reliability diagrams) &
+Made the HTML slide deck \emph{Does the network matter?} &
+Reviewed and merged PR \#3, \#6, \#9, \#10; drafted method and limitation notes in \f{docs/} \\
+\midrule
+Burziyeva, Nazrin &
+Hybrid model (GNN embeddings + RF); regime shift at step 43; rolling retraining; Precision@k and per-step evaluation;
+graph study &
+\f{src/metrics.py} (F1, PR-AUC, P@k, per-step metrics, validation threshold); \f{src/shift.py},
+\f{scripts/rolling\_retrain.py}; \f{src/hybrid.py}, \f{scripts/train\_hybrid.py} (out-of-fold embeddings);
+\f{src/plots.py}; graph study: \f{src/study.py}, \f{src/graph\_features.py}, \f{scripts/graph\_study*.py},
+\f{tests/test\_graph\_study.py}, \f{slurm/graph\_study\_*.sh}; \f{notebooks/01\_eda.ipynb}. PR \#3, \#5, \#6, \#9;
+branch \f{nazrin/graph-study}. &
+Made the report figures and tables &
+Step-43 analysis; rolling retraining; hybrid GNN + RF; graph study (edge views, longer training, graph columns,
+shuffled-edge controls), validation first, then one frozen test sweep; 3 seeds each &
+Made the Beamer slide deck (\f{presentation/}) and its figures &
+Made the report plots and tables (\f{src/plots.py}, \f{scripts/graph\_study\_report*.py}); team contact person; wrote the team rules and protocol (\f{CLAUDE.md}); exploratory data analysis; reviewed and merged
+PR \#2, \#4, \#7, \#8, with written reviews of PR \#2 and \#4 \\
+\midrule
+Garayzada, Gunel &
+Data pipeline; shared training loop; reproducibility; demo; MLP and GCN models &
+\f{src/data.py} (loading, temporal split); \f{src/training.py}; \f{src/checkpoint.py}; \f{src/reproducibility.py};
+\f{scripts/train.py}; MLP and GCN in \f{src/models.py}; \f{scripts/check\_*.py}; experiment suites
+(\f{scripts/run\_suite.py}, \f{finalize.py}, \f{complete\_experiments.py}, \f{pack\_results.py}); \f{Makefile};
+Gradio demo in \f{app/} (\f{requirements-demo.txt}); \f{README.md}; \f{requirements-server.txt}; tests in \f{tests/}. PR \#1, \#4, \#10. &
+Reviewed the data, protocol and MLP/GCN parts of Method and Results &
+MLP and GCN validation suite (Slurm job 129: 24 runs, seeds 42--44, local/all features, real/shuffled/no edges) and its
+validation analysis (\f{docs/owned-validation-}\allowbreak\f{2026-12-13.md}); frozen-checkpoint final evaluation; reproduction runs in
+separate directories; Slurm smoke and sweep jobs &
+\textemdash &
+Created and set up the repository; merged PR \#5; review-fix and verification notes in \f{docs/} \\
+\midrule
+Gorchuyeva, Kheyransa &
+GraphSAGE model; logistic regression and random forest baselines; edge shuffling &
+GraphSAGE in \f{src/models.py} and its training in \f{scripts/train.py}; \f{scripts/train\_baselines.py} (LR, RF);
+\f{scripts/analyze\_thresholds.py}; edge handling in \f{src/data.py}; \f{scripts/check\_training.py}. PR \#2. &
+Wrote the report (\f{report/report.tex}) &
+GraphSAGE training and validation; LR and RF baseline runs; threshold analysis; regularization check on
+validation (50 runs, seeds 42--44: dropout 0.5 and weight decay for MLP, GCN, GraphSAGE, GAT; RF depth and leaf size;
+LR strength; hybrid RF settings), results in \f{study/runs/regularization/}$^{*}$ &
+\textemdash &
+Reviewed and merged PR \#1 \\
+\bottomrule
+\end{tabularx}
+\par\smallskip
+$^{*}$Run by Gorchuyeva, Kheyransa; committed to Git by Burziyeva, Nazrin, so these files show Nazrin as author.
+
+\normalsize
+\bigskip
+\textbf{Individual statements}\par\smallskip
+\begin{description}[leftmargin=0pt,style=nextline]
+\item[Afandiyeva, Zhala]
+I implemented the GAT model and added it to the shared training script and interface checks. I wrote the calibration
+module (Brier score, expected calibration error, reliability diagrams) with its tests, and the feature-ablation tool
+that compares the 93 local features with all 165. I made the HTML slide deck. I reviewed and merged several pull requests of other members.
+
+\item[Burziyeva, Nazrin]
+I wrote the shared metrics (illicit F1, PR-AUC, Precision@k, per-step scores and the validation threshold rule) and the
+exploratory analysis. I built the step-43 analysis, rolling retraining and the hybrid model with out-of-fold
+embeddings, and ran the graph study that tests edge direction, longer training and graph columns against shuffled-edge
+controls. I made the report's figures and tables and the Beamer slide deck, and coordinated the team as contact person.
+
+\item[Garayzada, Gunel]
+I set up the repository and built the data pipeline with the temporal split, the shared full-batch training loop,
+checkpoints and seed control. I implemented the MLP and GCN models, ran their three-seed validation suite on the GPU
+and analysed it, and built the experiment suites, the final frozen evaluation, the \f{make} commands and the README
+reproduction. I also built the Gradio analyst demo in \f{app/}.
+
+\item[Gorchuyeva, Kheyransa]
+I implemented and improved the GraphSAGE model and its training and validation. I wrote the logistic regression and
+random forest baselines and the threshold analysis, and aligned the graph processing and evaluation with the shared
+protocol. I ran the regularization check (stronger dropout and weight decay, shallower random forests) on the
+validation steps, which the report uses to discuss overfitting. I wrote the report. I reviewed and merged the first pipeline pull request.
+\end{description}
+
+\bigskip
+\textbf{Agreement.} Read and agreed by all members (Afandiyeva, Zhala; Burziyeva, Nazrin; Garayzada, Gunel;
+Gorchuyeva, Kheyransa) on 19 December 2026.
+
+\end{document}

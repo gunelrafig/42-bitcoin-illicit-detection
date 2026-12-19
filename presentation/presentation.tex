@@ -1,0 +1,442 @@
+% Defence slides, Team 42. Build: pdflatex presentation.tex (twice).
+% Figures: python -m scripts.slide_figures (all numbers come from study/runs and study/tables).
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=0.95]{helvet}
+\usepackage{booktabs,array,tabularx,colortbl}
+\usepackage{graphicx}
+
+% ---------------------------------------------------------------- look
+\definecolor{ink}{HTML}{191919}
+\definecolor{ink2}{HTML}{555555}
+\definecolor{accent}{HTML}{257DE0}
+\definecolor{warn}{HTML}{C4501B}
+\definecolor{soft}{HTML}{F2F5FA}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{structure}{fg=accent}
+\setbeamercolor{frametitle}{fg=ink}
+\setbeamercolor{block title}{fg=ink,bg=soft}
+\setbeamercolor{block body}{bg=soft}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}{\small\raise0.15ex\hbox{\textbullet}}
+\setbeamertemplate{frametitle}{\vspace*{0.35cm}\insertframetitle\par\vspace*{-0.1cm}}
+\newcommand{\who}{}
+\newcommand{\speaker}[1]{\renewcommand{\who}{#1}}  % speaker marker for the script; not printed
+\setbeamertemplate{footline}{%
+  \hbox to\paperwidth{\hspace*{0.5cm}\tiny\color{ink2}Team 42 \textperiodcentered{} Does the network matter?\hfill
+  \insertframenumber\,/\,\inserttotalframenumber\hspace*{0.5cm}}\vspace*{0.25cm}}
+\setlength{\leftmargini}{1.1em}
+\newcommand{\cfg}[1]{{\scriptsize\color{ink2}#1}}   % run configuration line under a figure
+\newcommand{\key}[1]{{\color{accent}\textbf{#1}}}
+\newcommand{\bad}[1]{{\color{warn}\textbf{#1}}}
+\makeatletter\newcommand{\tabinput}[1]{\@@input #1 }\makeatother  % \input that is safe inside tabular
+
+\title{Does the Network Matter?}
+\subtitle{Detecting illicit Bitcoin transactions with graph neural networks under temporal shift}
+\author{Afandiyeva, Zhala \and Burziyeva, Nazrin \and Garayzada, Gunel \and Gorchuyeva, Kheyransa}
+\institute{Team 42 \textperiodcentered{} AI Academy, National Artificial Intelligence Center}
+\date{Defence, 20 December 2026}
+
+\begin{document}
+
+% ================================================================ Gunel
+\speaker{Gunel Garayzada}
+\begin{frame}[plain]
+  \vspace*{0.6cm}
+  {\Huge\bfseries Does the Network Matter?\par}\vspace{0.25cm}
+  {\large Detecting illicit Bitcoin transactions with graph neural networks\\ under temporal shift\par}
+  \vspace{0.8cm}
+  {\normalsize Afandiyeva, Zhala \quad Burziyeva, Nazrin \quad Garayzada, Gunel \quad Gorchuyeva, Kheyransa\par}
+  \vspace{0.2cm}
+  {\small\color{ink2} Team 42 \textperiodcentered{} AI Academy, National Artificial Intelligence Center \textperiodcentered{} Defence, 20 December 2026\par}
+  \vspace{0.6cm}
+  {\footnotesize\color{ink2} Track 2, applied research (anti-money laundering) \textperiodcentered{}
+  Code and every run: \texttt{github.com/gunelrafig/42-bitcoin-illicit-detection}, tag \texttt{v1.0-final}}
+\end{frame}
+
+\begin{frame}{Motivation: does illicit money travel together?}
+  \centering\includegraphics[width=0.97\linewidth]{figures/real_vs_shuffled.pdf}\\[-1pt]
+  \raggedright{\footnotesize Step 29: 4,275 transactions $\to$ 329 illicit $\to$ \textbf{224} illicit--illicit payments
+  $\to$ largest group \textbf{183}. Shuffled: \textbf{18} payments (16 drawn), largest group \textbf{3}. Steps 1--29 summed: 634 vs 102.}\\[4pt]
+  \small Illicit money moves in \key{chains}, so a GNN should win. \textbf{Does it, on later weeks?}
+\end{frame}
+
+\begin{frame}{Data: Elliptic Bitcoin data set (Weber et al., 2019)}
+  \begin{columns}[T]
+    \begin{column}{0.63\textwidth}
+      \includegraphics[width=\linewidth]{figures/data.pdf}\\
+      \cfg{Counts per time step from the raw files; dotted = step 43 (dark-market shutdown).}
+    \end{column}
+    \begin{column}{0.35\textwidth}
+      \small
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item \textbf{203,769} transactions, \textbf{234,355} money-flow edges, \textbf{49} steps of $\approx$ 2 weeks
+        \item No edge crosses a step; no edge features
+        \item \textbf{4,545 illicit}, \textbf{42,019 licit}, \textbf{157,205 unknown} (77\%): kept in the graph, no loss
+        \item Illicit = \textbf{9.8\%} of labelled, \textbf{2.2\%} of all; from 0.3\% (step 46) to 36\% (step 13)
+        \item Licence CC BY-NC-ND 4.0
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Protocol: a strict temporal split}
+  \centering\small
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Period & Transactions & Labelled & Illicit & Licit & Illicit \% of labelled\\
+    \midrule
+    Train, steps 1--29        & 120,804 & 26,381 & 2,871 & 23,510 & 10.9\\
+    Validation, steps 30--34  & 15,461  & 3,513  & 591   & 2,922  & 16.8\\
+    Test, steps 35--49        & 67,504  & 16,670 & 1,083 & 15,587 & 6.5\\
+    \quad before shutdown, 35--42 & 37,820 & 9,983 & 914 & 9,069 & 9.2\\
+    \quad after shutdown, 43--49  & 29,684 & 6,687 & \bad{169} & 6,518 & \bad{2.5}\\
+    \bottomrule
+  \end{tabular}\\[0.3cm]
+  \raggedright
+  \begin{columns}[T]
+    \begin{column}{0.49\textwidth}\small
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item Inductive: train on the train-step subgraph
+        \item Class weights: illicit counts \textbf{8.2$\times$} licit
+        \item Threshold: max illicit F1 on \emph{validation}, unchanged on test
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.49\textwidth}\small
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item Mean of seeds \textbf{42, 43, 44}; all choices on validation; test scored once
+        \item Metrics: illicit precision, recall, F1, PR-AUC, P@100 (random 0.065), Brier, ECE
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ Kheyransa
+\speaker{Kheyransa Gorchuyeva}
+\begin{frame}{Features: what each model sees, and how many hops}
+  \centering\small
+  \begin{tabularx}{\textwidth}{l r c >{\raggedright\arraybackslash}X}
+    \toprule
+    Group & Columns & Hops & What it is\\
+    \midrule
+    \textbf{Local} & 93 & 0 & Own anonymised features (time step removed: 94 $\to$ 93)\\
+    \textbf{Aggregates} & 72 & 1 & Given in the data: neighbours' max, min, mean, std\\
+    \midrule
+    \textbf{Structure} & 5 & 1--2 & Ours: in/out degree, component size, 2-hop size, PageRank\\
+    \textbf{Chain} & 372 & 1--2 & Ours: mean local features of payers, payees, and theirs\\
+    \textbf{GNN embedding} & 64 & 2 & Learned by GraphSAGE; out-of-fold for training nodes\\
+    \bottomrule
+  \end{tabularx}\\[0.25cm]
+  \raggedright\small
+  \begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{``All'' = local + aggregates = 165.} Aggregates are compared, not deleted: they already summarise one hop (RQ2)
+    \item \textbf{Graph columns go into RF:} the strongest feature-only model gets the same graph information (RQ4)
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Models and edge views}
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}\small
+      \textbf{Models}, and why each one
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item \textbf{LR}: the linear floor
+        \item \textbf{RF} (100 trees, no depth limit): best published baseline on Elliptic
+        \item \textbf{MLP}: a GNN without edges, the fair no-graph control
+        \item \textbf{GCN, GraphSAGE, GAT}: three standard ways to mix neighbours
+        \item \textbf{Hybrid}: RF on [features ; GNN embedding]
+        \item Neural: 2 layers (= 2 hops), hidden 64, dropout 0.3
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.45\textwidth}\small
+      \textbf{Edge views}\\[4pt]
+      \begin{tabular}{@{}ll@{}}
+        none & \textit{control:} no edges\\
+        shuffled & \textit{control:} rewired, degrees kept\\
+        real & undirected money flow\\
+        money dir. & hear from payers\\
+        reversed & hear from payees\\
+        both dir. & payers and payees separately\\
+      \end{tabular}\\[0.35cm]
+      Recipe and edge view chosen on \textbf{validation PR-AUC}.\\ 885 runs in total.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{RQ1: main result on the test steps}
+  \centering\scriptsize\renewcommand{\arraystretch}{0.92}
+  \begin{tabular}{lllccccc}
+    \toprule
+    Model & Features & Edges & Precision & Recall & Illicit F1 & PR-AUC & P@100\\
+    \midrule
+    \tabinput{tables/main_table.tex}
+    \bottomrule
+  \end{tabular}\\[0.1cm]
+  \raggedright\cfg{Test steps 35--49: 1,083 illicit of 16,670 labelled. Mean of seeds 42--44; threshold from validation; random P@100 = 0.065.}\\[0.15cm]
+  \small \textbf{No GNN beats RF} (best: GAT 0.610 vs RF 0.762). GNNs catch as much (recall 0.54--0.73) but raise \bad{more false alarms} (precision 0.39--0.56 vs 0.80--0.89).
+\end{frame}
+
+\begin{frame}{RQ3: inside a GNN, does the graph help?}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+      \includegraphics[width=\linewidth]{figures/edges.pdf}\\
+      \cfg{GCN, GraphSAGE, GAT $\times$ local (93) / all (165) $=$ 6 pairs, each with its chosen recipe. Test steps 35--49; seeds 42--44.}
+    \end{column}
+    \begin{column}{0.38\textwidth}\small
+      \begin{itemize}\setlength{\itemsep}{5pt}
+        \item \textbf{Shuffled} is below real \emph{and} below no edges in \textbf{all 6} pairs: edges are used, wrong ones hurt
+        \item \textbf{Real undirected} (0.509) is \emph{below} no edges (0.544)
+        \item Best real view beats no edges in 5 of 6; the view \emph{chosen on validation} in only \textbf{2 of 6}
+      \end{itemize}
+      \vspace{3pt}
+      \key{The structure has signal, but a GNN does not beat the same network without edges.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ Zhala
+\speaker{Zhala Afandiyeva}
+\begin{frame}{RQ2 and RQ4: graph information added to a random forest}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+      \includegraphics[width=\linewidth]{figures/rf_columns.pdf}\\
+      \cfg{RF, 100 trees. Diamond = mean of seeds 42--44, dots = seeds, grey = control, dotted = baseline. Test steps 35--49.}
+    \end{column}
+    \begin{column}{0.4\textwidth}\small
+      \begin{itemize}\setlength{\itemsep}{3pt}
+        \item \textbf{Aggregates:} local 0.762 $\approx$ all 0.759
+        \item \textbf{Chain:} +0.027, all 3 seeds; shuffled control 0.758
+        \item \textbf{Embedding:} +0.028; no-edge control +0.012; \bad{same-seed re-run: +0.005}
+        \item Chain gain = \textbf{precision}: false alarms 170 $\to$ 105, caught 772 vs 773
+        \item \bad{One feature set only; $\approx$ 0 on validation}
+      \end{itemize}
+      \vspace{2pt}
+      \textbf{Fair?} Same RF, seeds, threshold rule; only the columns change.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Train, validation, test: where performance is lost}
+  \begin{columns}[T]
+    \begin{column}{0.62\textwidth}
+      \includegraphics[width=\linewidth]{figures/gap.pdf}
+    \end{column}
+    \begin{column}{0.36\textwidth}\small
+      \begin{itemize}\setlength{\itemsep}{6pt}
+        \item \textbf{Train $\to$ val:} small drop (RF 1.00 $\to$ 0.96). LR underfits
+        \item \textbf{Val $\to$ test:} large drop for \emph{every} model (RF 0.96 $\to$ 0.76)
+        \item Two problems: models \textbf{overfit} the training steps, and the test steps are \textbf{different data}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Why do the models overfit?}
+  \centering\includegraphics[height=3.0cm]{figures/curves.pdf}\\
+  \raggedright\cfg{All features (165), seed 42; dotted = kept epoch (best validation PR-AUC). There, validation loss is 3--42$\times$ train loss.}\\[0.05cm]
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}\small
+      \begin{enumerate}\setlength{\itemsep}{0pt}
+        \item \textbf{Many features, few positives:} 606 columns, 2,871 illicit
+        \item \textbf{High capacity:} RF train F1 1.000
+        \item \textbf{Concentrated:} half the illicit in 6 of 29 steps
+        \item \textbf{Chosen on validation} (591 illicit)
+        \item \textbf{Validation close in time} to training
+      \end{enumerate}
+    \end{column}
+    \begin{column}{0.42\textwidth}\small
+      \textbf{Regularisation check} (validation only)
+      \begin{itemize}\setlength{\itemsep}{1pt}
+        \item RF depth 12 / leaf 5: gap 0.028 $\to$ 0.016, val F1 same (0.970--0.973 vs 0.971)
+        \item More dropout / weight decay: no gain
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{RQ6: can the scores be read as probabilities?}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \includegraphics[width=\linewidth]{figures/calibration.pdf}\\
+      \cfg{All features (165); test steps 35--49; seeds pooled.}
+    \end{column}
+    \begin{column}{0.55\textwidth}\small
+      \begin{tabular}{lcc}
+        \toprule
+        Model (all features) & Brier & ECE\\
+        \midrule
+        RF & 0.034 & 0.067\\
+        RF + GNN emb. & 0.033 & 0.077\\
+        GraphSAGE, real & 0.067 & 0.070\\
+        MLP & 0.065 & 0.062\\
+        LR & 0.329 & 0.362\\
+        \bottomrule
+      \end{tabular}\\[0.35cm]
+      \begin{itemize}\setlength{\itemsep}{4pt}
+        \item LR, MLP, GraphSAGE: illicit scores \textbf{far too high} (class weights push them up)
+        \item RF ranks well, but scores of 0.4--0.6 are not probabilities
+        \item Use the \textbf{ranking}, or recalibrate on recent data
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ================================================================ Nazrin
+\speaker{Nazrin Burziyeva}
+\begin{frame}{RQ5: the test set has two periods}
+  \centering\scriptsize
+  \begin{tabular}{l ccc ccc ccc}
+    \toprule
+    & \multicolumn{3}{c}{All test, 35--49} & \multicolumn{3}{c}{Before shutdown, 35--42} & \multicolumn{3}{c}{After shutdown, 43--49}\\
+    \cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+    Model & Prec. & Recall & F1 & Prec. & Recall & F1 & Prec. & Recall & F1\\
+    \midrule
+    \tabinput{tables/period_table.tex}
+    \bottomrule
+  \end{tabular}\\[0.1cm]
+  \raggedright\cfg{Illicit cases 1,083 / 914 / 169. Same predictions and validation threshold, pooled per period; mean of seeds 42--44.
+  From a re-run of the frozen final configurations; nothing selected with it.
+  $^\dagger$GPU graph training is not bit-reproducible: overall F1 differs from the stored runs by up to \tabinput{tables/period_maxdiff.tex}.}\\[0.2cm]
+  \small Before step 43 RF is strong. After it \textbf{every model fails}: the learned patterns stop firing.
+\end{frame}
+
+\begin{frame}{Why it fails after step 43, and does retraining help?}
+  \begin{columns}[T]
+    \begin{column}{0.56\textwidth}
+      \includegraphics[width=\linewidth]{figures/step43.pdf}\\
+      \cfg{RF, all features (165), seeds 42--44. Rolling: to score step $t$, train on 1\ldots$t{-}6$, threshold on $t{-}5$\ldots$t{-}1$.}
+    \end{column}
+    \begin{column}{0.42\textwidth}\small
+      \textbf{Three kinds of shift}
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Features:} train vs 43--49 separable, ROC-AUC \textbf{0.990} (within each class too)
+        \item \textbf{Labels:} illicit 9.2\% $\to$ 2.5\%, only 169 cases
+        \item \textbf{Ranking:} RF top 20 per step 100\% illicit before, \bad{2.6\%} after (random 2.5\%)
+      \end{itemize}
+      \vspace{3pt}
+      \textbf{Rolling retraining}, F1 on 43--49:
+      \begin{itemize}\setlength{\itemsep}{1pt}
+        \item RF all 0.029 $\to$ \key{0.186}; MLP all 0.029 $\to$ 0.171
+        \item Better, still poor; assumes labels 10 weeks late
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Discussion: so, does the network matter?}
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{It does}\small
+        \begin{itemize}\setlength{\itemsep}{2pt}
+          \item Shuffled edges hurt all 6 GNN settings
+          \item Chain columns: RF 0.762 $\to$ 0.789 in all 3 seeds; shuffled control does not
+          \item 38\% fewer false alarms
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{It matters little}\small
+        \begin{itemize}\setlength{\itemsep}{2pt}
+          \item No GNN beats RF (0.610 vs 0.762)
+          \item Chosen edges beat no edges in 2 of 6
+          \item RF gains: not on validation, one feature set only; embedding gain gone on re-run
+          \item After step 43 every model fails
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+  \vspace{0.25cm}
+  \begin{block}{Our answer}\small
+    The graph carries real information, but on Elliptic most of it is already in the transaction features.
+    Its added value is small (+0.03 F1 from chain columns, mostly precision) and much smaller than the effect of time.
+    \key{How often a model is retrained matters more than whether it is a GNN.}
+  \end{block}
+\end{frame}
+
+\begin{frame}{Where our findings can be used, and their limits}
+  \begin{columns}[T]
+    \begin{column}{0.53\textwidth}\small
+      \begin{block}{Where it can be used}
+        \begin{itemize}\setlength{\itemsep}{3pt}
+          \item \textbf{Bank and crypto-exchange AML teams:} a ranked list for analysts, not automatic blocking; RF's 100 highest-scored test cases were all illicit
+          \item \textbf{Same teams:} cheap neighbour (chain) columns: 38\% fewer false alarms
+          \item \textbf{Central bank, supervisors:} require drift monitoring and regular retraining; a model validated once failed after step 43
+        \end{itemize}
+        {\scriptsize\color{ink2}Tested on Bitcoin data only; bank data needs its own test.}
+      \end{block}
+    \end{column}
+    \begin{column}{0.44\textwidth}\small
+      \textbf{Limitations}
+      \begin{itemize}\setlength{\itemsep}{1pt}
+        \item One data set, anonymised features; labels for 23\%
+        \item Only 169 illicit cases after step 43
+        \item 3 seeds; GPU runs not bit-exact
+        \item Rolling assumes labels 10 weeks late
+        \item One early test scoring (job 135), disclosed
+      \end{itemize}
+      \vspace{3pt}
+      \textbf{Future work}
+      \begin{itemize}\setlength{\itemsep}{1pt}
+        \item Temporal GNNs, label-aware features
+        \item Drift monitors that trigger retraining
+        \item Recalibration; wallet-level data
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Conclusion}
+  \begin{enumerate}\setlength{\itemsep}{10pt}
+    \item \textbf{RF beats every GNN} under a temporal split: test F1 0.762 vs best GNN 0.610
+    \item \textbf{The graph carries signal} (shuffled edges hurt) but adds little on top of good features:
+          +0.03 F1 for RF with chain columns, mostly fewer false alarms; the GNN-embedding gain did not survive a re-run
+    \item \textbf{Temporal shift dominates:} after step 43 every model is near zero;
+          rolling retraining lifts RF from 0.03 to 0.19
+    \item 885 tracked runs, seeds 42--44, choices on validation, test scored once
+  \end{enumerate}
+  \vspace{0.5cm}
+  {\large Thank you. Questions?}\\[0.2cm]
+  {\footnotesize\color{ink2}\texttt{github.com/gunelrafig/42-bitcoin-illicit-detection} \textperiodcentered{} tag \texttt{v1.0-final}}
+\end{frame}
+
+% ================================================================ backup
+\appendix
+\speaker{Backup}
+\begin{frame}{Backup: every feature variant (test illicit F1, steps 35--49)}
+  \centering\footnotesize
+  \begin{tabular}{lcccccc}
+    \toprule
+    Variant & RF local & RF all & LR local & LR all & MLP local & MLP all\\
+    \midrule
+    \tabinput{tables/variants_table.tex}
+    \bottomrule
+  \end{tabular}\\[0.15cm]
+  \raggedright\cfg{Mean of seeds 42--44; shaded rows are controls.}\\[0.2cm]
+  \small LR with chain columns: validation F1 0.701 $\to$ 0.811, test F1 0.387 $\to$ 0.292. Many columns $+$ selection on validation is risky.
+\end{frame}
+
+\begin{frame}{Backup: settings and the test-use record}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}\small
+      \textbf{Selected recipes} (validation PR-AUC; wd = weight decay)\\[2pt]
+      \begin{tabular}{@{}ll@{}}
+        MLP & lr $10^{-2}$, wd 0\\
+        GCN & lr $10^{-2}$, wd $5\cdot10^{-4}$\\
+        GraphSAGE & lr $3\cdot10^{-3}$, wd $5\cdot10^{-4}$\\
+        GAT (4 heads) & lr $10^{-2}$, wd $5\cdot10^{-4}$\\
+      \end{tabular}\\[3pt]
+      Up to 1,000 epochs, patience 100 on validation PR-AUC. LR: C = 1. RF: 100 trees. Both balanced.\\[0.2cm]
+      \textbf{Runs:} 120 + 114 + 144 + 282 + 225 = 885; 3.34 GPU-hours, one RTX 4060.
+    \end{column}
+    \begin{column}{0.47\textwidth}\small
+      \textbf{Test-use record}
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item 13 Dec: job 135 scored test with default settings, before this study was designed
+        \item All study choices made on validation, frozen in commit \texttt{29f92ad}, before the test phase (\texttt{dab6080})
+        \item We cannot prove job 135 influenced nothing; it is disclosed in the report
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\end{document}

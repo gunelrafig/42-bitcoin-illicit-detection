@@ -1,0 +1,10 @@
+config,max_abs_f1_difference
+gat_local_reversed,0.0655
+gcn_local_reversed,0.0514
+lr_local_base,0.0
+mlp_local_none,0.0
+rf_all_base,0.0
+rf_all_emb,0.0418
+rf_local_base,0.0
+rf_local_hop2,0.0
+sage_all_real,0.0093
