@@ -1,0 +1,29 @@
+{
+  "model": "gat",
+  "features": "all",
+  "seed": 43,
+  "hidden": 64,
+  "dropout": 0.5,
+  "learning_rate": 0.001,
+  "optimizer": "Adam",
+  "weight_decay": 0.0001,
+  "data_root": "/data/teams/team19/42-bitcoin-illicit-detection/data/elliptic",
+  "final_test": false,
+  "split": "train:1-29;validation:30-34;test:35-49",
+  "preprocessing": "original dataset features",
+  "edges": "original edges, made undirected",
+  "edge_mode": "real",
+  "class_weighting": true,
+  "class_counts": {
+    "licit_0": 23510,
+    "illicit_1": 2871
+  },
+  "class_weights": [
+    0.5610591173171997,
+    4.5943922996521
+  ],
+  "torch_version": "2.11.0+cu128",
+  "device": "NVIDIA A100 80GB PCIe MIG 2g.20gb",
+  "max_epochs": 200,
+  "patience": 20
+}

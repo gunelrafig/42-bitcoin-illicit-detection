@@ -1,0 +1,10 @@
+nodes,period_a,period_b,n_a,n_b,roc_auc
+all,steps 1-14,steps 15-29,70990,49814,0.962
+all,train 1-29,validation 30-34,120804,15461,0.975
+all,train 1-29,test 35-42,120804,37820,0.993
+all,train 1-29,test 43-49,120804,29684,0.99
+all,test 35-42,test 43-49,37820,29684,0.926
+illicit,train 1-29,test 35-42,2871,914,0.997
+illicit,train 1-29,test 43-49,2871,169,0.996
+licit,train 1-29,test 35-42,23510,9069,0.997
+licit,train 1-29,test 43-49,23510,6518,0.995

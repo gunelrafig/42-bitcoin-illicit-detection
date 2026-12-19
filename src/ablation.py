@@ -34,7 +34,7 @@ def iter_runs(runs_dir="runs"):
             continue
         edges = "n/a" if model in GRAPH_FREE else config.get("edge_mode", "real")
         yield {"model": model, "features": config["features"], "edges": edges,
-               "seed": int(config["seed"]),
+               "seed": int(config["seed"]), "name": config.get("name"),
                "metrics": json.loads(metrics_path.read_text(encoding="utf-8"))}
 
 

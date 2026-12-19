@@ -1,0 +1,17 @@
+{
+  "model": "hybrid",
+  "gnn_model": "gat",
+  "gnn_run": "/data/teams/team19/42-bitcoin-illicit-detection/outputs/regularization-20261214/gat_all_real_do0.5_wd1e-4_s42",
+  "features": "all",
+  "edge_mode": "real",
+  "seed": 42,
+  "embedding_dim": 64,
+  "inputs": "node features + frozen GNN embeddings (AF + NE)",
+  "n_estimators": 100,
+  "max_depth": 12,
+  "min_samples_leaf": 5,
+  "class_weight": "balanced",
+  "data_root": "/data/teams/team19/42-bitcoin-illicit-detection/data/elliptic",
+  "split": "train:1-29;validation:30-34;test:35-49",
+  "final_test": false
+}

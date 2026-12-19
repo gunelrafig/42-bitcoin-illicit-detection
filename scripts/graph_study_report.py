@@ -43,7 +43,29 @@ MODEL_TEXT = {"lr": "Logistic regression", "rf": "Random forest", "mlp": "MLP", 
 
 plt.rcParams.update({"font.size": 9, "axes.edgecolor": GREY, "axes.labelcolor": INK, "xtick.color": INK2,
                      "ytick.color": INK2, "axes.spines.top": False, "axes.spines.right": False,
-                     "axes.grid": True, "grid.color": "#e6e6e6", "grid.linewidth": 0.6, "figure.dpi": 150})
+                     "axes.grid": True, "grid.color": "#e6e6e6", "grid.linewidth": 0.6, "figure.dpi": 150,
+                     "pdf.fonttype": 42, "ps.fonttype": 42})  # TrueType in PDFs: IEEE rejects Type 3 fonts
+
+
+# IEEE two-column page: full width (figure*) 7.16 in, one column 3.5 in
+IEEE_FULL, IEEE_COL = 7.16, 3.5
+SHORT_VARIANT = {"base": "no graph columns", "structure": "+ structure", "hop2": "+ chain",
+                 "structure+hop2": "+ structure + chain", "structure+hop2_shuffled": "+ struct. + chain, shuffled",
+                 "emb": "+ GNN emb.", "emb_noedges": "+ GNN emb., no edges", "structure+hop2+emb": "+ all three"}
+
+
+def save_figure(fig, default_path, ieee, name):
+    """Default: the screen PNG in study/figures. With ieee (a folder): PDF + 300-dpi PNG for the report."""
+    if ieee is None:
+        fig.savefig(default_path)
+        plt.close(fig)
+        return default_path
+    ieee = Path(ieee)
+    ieee.mkdir(parents=True, exist_ok=True)
+    fig.savefig(ieee / f"{name}.pdf", bbox_inches="tight")
+    fig.savefig(ieee / f"{name}.png", bbox_inches="tight", dpi=300)
+    plt.close(fig)
+    return ieee / f"{name}.png"
 
 
 # ------------------------------------------------------------------- loading
@@ -119,10 +141,11 @@ def fmt(row, metric):
 
 # -------------------------------------------------------------------- figures
 
-def fig_learning_curves(out, runs, selected, features, metric):
-    """Train vs validation per epoch: reference recipe (top) vs selected recipe (bottom), seed 42."""
+def fig_learning_curves(out, runs, selected, features, metric, ieee=None):
+    """Train vs validation per epoch: reference recipe (top) vs selected recipe (bottom), seed 42.
+    ieee: folder for the report version (IEEE full width, no title)."""
     models = ["mlp", "gcn", "sage", "gat"]
-    fig, axes = plt.subplots(2, 4, figsize=(12, 5.2), sharey=True)
+    fig, axes = plt.subplots(2, 4, figsize=(IEEE_FULL, 3.9) if ieee else (12, 5.2), sharey=True)
     drawn = False
     for col, model in enumerate(models):
         for row, recipe in enumerate(("reference", selected.get("recipes", {}).get(model))):
@@ -139,7 +162,7 @@ def fig_learning_curves(out, runs, selected, features, metric):
             ax.axvline(first.best_epoch, color=INK2, lw=0.8, ls=":")
             ax.text(first.best_epoch, 0.02, f" best {int(first.best_epoch)}", transform=ax.get_xaxis_transform(),
                     color=INK2, fontsize=7)
-            ax.set_title(f"{MODEL_TEXT[model]} · {recipe}", fontsize=9, color=INK)
+            ax.set_title(f"{MODEL_TEXT[model]} · {recipe}", fontsize=7 if ieee else 9, color=INK)
             if col == 0:
                 ax.set_ylabel(("loss" if metric == "loss" else "PR-AUC") + ("\n(original recipe)" if row == 0 else "\n(selected recipe)"))
             if row == 1:
@@ -150,44 +173,46 @@ def fig_learning_curves(out, runs, selected, features, metric):
         return None
     handles = [plt.Line2D([], [], color=c, lw=1.6) for c in SPLIT_COLOR.values()]
     fig.legend(handles, ["train", "validation"], loc="upper right", frameon=False, ncol=2)
-    fig.suptitle(f"Learning curves, {features} features, seed {int(first.seed)}: "
-                 f"a widening train–validation gap means overfitting; both still rising means underfitting",
-                 fontsize=9, color=INK, x=0.01, ha="left")
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
-    path = out / "figures" / f"curves_{metric}_{features}.png"
-    fig.savefig(path)
-    plt.close(fig)
-    return path
+    if not ieee:
+        fig.suptitle(f"Learning curves, {features} features, seed {int(first.seed)}: "
+                     f"a widening train–validation gap means overfitting; both still rising means underfitting",
+                     fontsize=9, color=INK, x=0.01, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 0.93 if ieee else 0.95))
+    return save_figure(fig, out / "figures" / f"curves_{metric}_{features}.png", ieee,
+                       f"appendix_learning_curves_{metric}_{features}")
 
 
-def fig_fit_gap(out, runs):
-    """Train vs validation PR-AUC of every neural run at its chosen epoch."""
+def fig_fit_gap(out, runs, ieee=None):
+    """Train vs validation PR-AUC of every neural run at its chosen epoch.
+    ieee: folder for the report version (one IEEE column, no title)."""
     neural = runs[runs.model.isin(["mlp", "gcn", "sage", "gat"]) & runs.phase.isin(["recipe", "edges"])]
     if neural.empty:
         return None
     wide = neural.pivot_table(index=["phase", "config", "seed", "recipe"], columns="split", values="pr_auc").reset_index()
-    fig, ax = plt.subplots(figsize=(5.2, 4.6))
+    fig, ax = plt.subplots(figsize=(IEEE_COL, 3.2) if ieee else (5.2, 4.6))
     groups = (("reference recipe", wide.recipe == "reference", GREY),
               ("longer-training recipes", wide.recipe != "reference", BLUE))
     for label, keep, color in groups:
         part = wide[keep]
         ax.scatter(part.train, part.validation, s=14, color=color, alpha=0.75, label=label, edgecolor="white", lw=0.4)
     ax.plot([0, 1], [0, 1], color=INK2, lw=0.8, ls="--")
-    ax.text(0.97, 0.9, "train = validation", rotation=0, ha="right", color=INK2, fontsize=7, transform=ax.transAxes)
+    if ieee:
+        ax.text(0.42, 0.36, "train = validation", rotation=41, ha="center", color=INK2, fontsize=7)
+    else:
+        ax.text(0.97, 0.9, "train = validation", rotation=0, ha="right", color=INK2, fontsize=7, transform=ax.transAxes)
     ax.set_xlabel("train PR-AUC (steps 1–29)")
     ax.set_ylabel("validation PR-AUC (steps 30–34)")
-    ax.set_title("Over- or underfitting? Far below the line = overfit;\nlow on both axes = underfit",
-                 fontsize=9, color=INK, loc="left")
-    ax.legend(frameon=False, loc="lower right")
+    if not ieee:
+        ax.set_title("Over- or underfitting? Far below the line = overfit;\nlow on both axes = underfit",
+                     fontsize=9, color=INK, loc="left")
+    ax.legend(frameon=False, loc="lower right", fontsize=7 if ieee else None)
     fig.tight_layout()
-    path = out / "figures" / "fit_gap.png"
-    fig.savefig(path)
-    plt.close(fig)
-    return path
+    return save_figure(fig, out / "figures" / "fit_gap.png", ieee, "appendix_fit_gap")
 
 
-def _dot_panel(ax, rows, labels, metric, reference=None):
-    """Mean ± std (line) and each seed (small dots) per row label."""
+def _dot_panel(ax, rows, labels, metric, reference=None, display=None):
+    """Mean ± std (line) and each seed (small dots) per row label. display: tick labels to show
+    instead of the raw labels (the raw labels still decide which rows are grey controls)."""
     for i, (label, values) in enumerate(zip(labels, rows)):
         if values is None or len(values) == 0:
             continue
@@ -199,18 +224,19 @@ def _dot_panel(ax, rows, labels, metric, reference=None):
     if reference is not None:
         ax.axvline(reference, color=INK2, lw=0.8, ls=":")
     ax.set_yticks(range(len(labels)))
-    ax.set_yticklabels(labels)
+    ax.set_yticklabels(display or labels)
     ax.invert_yaxis()
     ax.grid(axis="y", visible=False)
 
 
-def fig_edges(out, runs, split, metric):
+def fig_edges(out, runs, split, metric, ieee=None):
+    """ieee: folder for the report version (IEEE full width, no title)."""
     part = runs[(runs.phase == ("final" if split == "test" else "edges")) & runs.model.isin(["gcn", "sage", "gat"])
                 & (runs.split == split) & (runs.variant == "") & (runs.recipe != "reference")]
     if part.empty:
         return None
     views = list(EDGE_VIEWS)
-    fig, axes = plt.subplots(2, 3, figsize=(11, 5.4), sharex=True)
+    fig, axes = plt.subplots(2, 3, figsize=(IEEE_FULL, 4.0) if ieee else (11, 5.4), sharex=True)
     for r, features in enumerate(("local", "all")):
         for c, model in enumerate(("gcn", "sage", "gat")):
             ax = axes[r, c]
@@ -218,42 +244,41 @@ def fig_edges(out, runs, split, metric):
             rows = [sel[sel.edges == v][metric].astype(float).values for v in views]
             none = sel[sel.edges == "none"][metric].astype(float)
             _dot_panel(ax, rows, views, metric, none.mean() if len(none) else None)
-            ax.set_title(f"{MODEL_TEXT[model]}, {features} features", fontsize=9, color=INK, loc="left")
+            ax.set_title(f"{MODEL_TEXT[model]}, {features} features", fontsize=8 if ieee else 9, color=INK, loc="left")
             if r == 1:
                 ax.set_xlabel(f"{split} {metric.replace('_', ' ')}")
-    fig.suptitle(f"Which way should the graph be read? ({split}; dotted line = no edges; grey = controls)",
-                 fontsize=9, color=INK, x=0.01, ha="left")
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
-    path = out / "figures" / f"edges_{split}_{metric}.png"
-    fig.savefig(path)
-    plt.close(fig)
-    return path
+    if not ieee:
+        fig.suptitle(f"Which way should the graph be read? ({split}; dotted line = no edges; grey = controls)",
+                     fontsize=9, color=INK, x=0.01, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 1 if ieee else 0.95))
+    return save_figure(fig, out / "figures" / f"edges_{split}_{metric}.png", ieee, f"rq3_edges_{split}_{metric}")
 
 
-def fig_features(out, runs, split, metric):
+def fig_features(out, runs, split, metric, ieee=None):
+    """ieee: folder for the report version (IEEE full width, short row labels, no title)."""
     phase = "final" if split == "test" else "features"
     part = runs[(runs.phase == phase) & (runs.split == split) & (runs.variant != "") & (runs.variant != "reference")]
     if part.empty:
         return None
     variants = list(VARIANT_TEXT)
-    fig, axes = plt.subplots(2, 3, figsize=(12, 5.8), sharey=True)
+    fig, axes = plt.subplots(2, 3, figsize=(IEEE_FULL, 4.3) if ieee else (12, 5.8), sharey=True)
     for r, features in enumerate(("local", "all")):
         for c, model in enumerate(("lr", "rf", "mlp")):
             ax = axes[r, c]
             sel = part[(part.model == model) & (part.features == features)]
             rows = [sel[sel.variant == v][metric].astype(float).values for v in variants]
             base = sel[sel.variant == "base"][metric].astype(float)
-            _dot_panel(ax, rows, variants, metric, base.mean() if len(base) else None)
-            ax.set_title(f"{MODEL_TEXT[model]}, {features} features", fontsize=9, color=INK, loc="left")
+            _dot_panel(ax, rows, variants, metric, base.mean() if len(base) else None,
+                       display=[SHORT_VARIANT[v] for v in variants] if ieee else None)
+            name = {"lr": "Logistic reg."}.get(model, MODEL_TEXT[model]) if ieee else MODEL_TEXT[model]
+            ax.set_title(f"{name}, {features} features", fontsize=8 if ieee else 9, color=INK, loc="left")
             if r == 1:
                 ax.set_xlabel(f"{split} {metric.replace('_', ' ')}")
-    fig.suptitle(f"Same model, with and without graph information ({split}; dotted line = no graph; grey = controls)",
-                 fontsize=9, color=INK, x=0.01, ha="left")
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
-    path = out / "figures" / f"features_{split}_{metric}.png"
-    fig.savefig(path)
-    plt.close(fig)
-    return path
+    if not ieee:
+        fig.suptitle(f"Same model, with and without graph information ({split}; dotted line = no graph; grey = controls)",
+                     fontsize=9, color=INK, x=0.01, ha="left")
+    fig.tight_layout(rect=(0, 0, 1, 1 if ieee else 0.95))
+    return save_figure(fig, out / "figures" / f"features_{split}_{metric}.png", ieee, f"rq2_rq4_features_{split}_{metric}")
 
 
 def fig_rolling(out, runs):

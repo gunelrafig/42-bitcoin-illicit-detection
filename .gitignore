@@ -42,3 +42,21 @@ final_runs/**/*.log
 study_smoke/
 study/**/*.pt
 team19/
+
+# Checkpoints never go into Git, wherever they are.
+*.pt
+*.joblib
+
+# LaTeX build files (report/, presentation/, contribution_report).
+*.aux
+*.bbl
+*.blg
+*.out
+*.toc
+*.nav
+*.snm
+*.vrb
+*.synctex.gz
+report/*.log
+presentation/*.log
+contribution_report.log

@@ -37,6 +37,7 @@ from src.graph_features import EDGE_VIEWS, edge_view, graph_feature_block
 from src.metrics import per_step_metrics, select_threshold, summarize, write_per_step_csv
 from src.models import GAT, GCN, MLP, SAGE
 from src.reproducibility import set_seed
+from src.shift import SHIFT_STEP
 
 HIDDEN, DROPOUT, GAT_HEADS = 64, 0.3, 4  # architecture fixed for the whole study
 OOF_FOLDS = 5  # contiguous groups of train steps for out-of-fold embeddings
@@ -357,6 +358,15 @@ def run_spec(spec, graphs, seed, device, out_dir, smoke=False, cache=None):
     for split, (y, p, steps) in scores.items():
         metrics[split] = summarize(y, p, threshold)
         write_per_step_csv(per_step_metrics(y, p, steps, threshold), out_dir / "per_timestep.csv", split)
+    if "test" in scores and "rolling_step" not in spec:
+        # Same predictions and threshold, pooled separately before and after the shutdown (RQ5).
+        y, p, steps = scores["test"]
+        before, after = steps < SHIFT_STEP, steps >= SHIFT_STEP
+        if before.any() and after.any():
+            metrics["test_by_period"] = {
+                f"before_{SHIFT_STEP}": summarize(y[before], p[before], threshold),
+                f"from_{SHIFT_STEP}": summarize(y[after], p[after], threshold),
+            }
     metrics["seconds_total"] = round(time.perf_counter() - started, 2)
 
     config = describe(spec, seed, graphs, n_inputs, extra_names, smoke, device)

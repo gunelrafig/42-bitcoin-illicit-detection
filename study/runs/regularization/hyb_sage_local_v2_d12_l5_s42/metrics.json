@@ -1,0 +1,130 @@
+{
+  "threshold": 0.62,
+  "train": {
+    "threshold": 0.62,
+    "n_labelled": 26381,
+    "n_illicit": 2871,
+    "random_precision": 0.10882832341457867,
+    "illicit_f1": 0.9841160220994475,
+    "illicit_precision": 0.9756932557343375,
+    "illicit_recall": 0.9926854754440961,
+    "pr_auc": 0.9989225559508104,
+    "brier": 0.007975506963839394,
+    "ece": 0.03304893966380957,
+    "reliability": {
+      "n_bins": 10,
+      "count": [
+        21047,
+        1418,
+        519,
+        255,
+        132,
+        78,
+        66,
+        121,
+        187,
+        2558
+      ],
+      "confidence": [
+        0.015346154614796919,
+        0.13964916897194957,
+        0.24206923426216964,
+        0.34087259888869803,
+        0.44193773864380376,
+        0.5438165449900156,
+        0.6534509790387506,
+        0.7562859733288593,
+        0.853911378604531,
+        0.9895991445905006
+      ],
+      "accuracy": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.030303030303030304,
+        0.1794871794871795,
+        0.4393939393939394,
+        0.8264462809917356,
+        0.9144385026737968,
+        0.9980453479280688
+      ]
+    },
+    "precision_at_50": 1.0,
+    "precision_at_100": 1.0,
+    "precision_at_200": 1.0,
+    "precision_at_500": 1.0
+  },
+  "validation": {
+    "threshold": 0.62,
+    "n_labelled": 3513,
+    "n_illicit": 591,
+    "random_precision": 0.1682322801024765,
+    "illicit_f1": 0.949238578680203,
+    "illicit_precision": 0.949238578680203,
+    "illicit_recall": 0.949238578680203,
+    "pr_auc": 0.9781664890038473,
+    "brier": 0.02739052010152987,
+    "ece": 0.06899391272033521,
+    "reliability": {
+      "n_bins": 10,
+      "count": [
+        2140,
+        410,
+        176,
+        86,
+        65,
+        38,
+        40,
+        146,
+        34,
+        378
+      ],
+      "confidence": [
+        0.025994739397384514,
+        0.1402506609499906,
+        0.24304640053608653,
+        0.3448831633112386,
+        0.44653854244990626,
+        0.5553257803262952,
+        0.6517750724655957,
+        0.7495921110299093,
+        0.8570967449339373,
+        0.9843683740215163
+      ],
+      "accuracy": [
+        0.0014018691588785046,
+        0.00975609756097561,
+        0.011363636363636364,
+        0.046511627906976744,
+        0.09230769230769231,
+        0.23684210526315788,
+        0.625,
+        0.9452054794520548,
+        0.7647058823529411,
+        0.9894179894179894
+      ]
+    },
+    "precision_at_50": 1.0,
+    "precision_at_100": 1.0,
+    "precision_at_200": 1.0,
+    "precision_at_500": 0.968
+  },
+  "config": {
+    "model": "hybrid",
+    "gnn_model": "sage",
+    "gnn_run": "/data/teams/team19/42-bitcoin-illicit-detection/outputs/reviewed-validation-20261213/sage_local_real_s42",
+    "features": "local",
+    "edge_mode": "real",
+    "seed": 42,
+    "embedding_dim": 64,
+    "inputs": "node features + frozen GNN embeddings (AF + NE)",
+    "n_estimators": 100,
+    "max_depth": 12,
+    "min_samples_leaf": 5,
+    "class_weight": "balanced",
+    "data_root": "/data/teams/team19/42-bitcoin-illicit-detection/data/elliptic",
+    "split": "train:1-29;validation:30-34;test:35-49",
+    "final_test": false
+  }
+}

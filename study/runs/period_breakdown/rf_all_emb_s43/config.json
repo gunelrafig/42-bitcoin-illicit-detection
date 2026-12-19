@@ -1,0 +1,76 @@
+{
+  "name": "rf_all_emb",
+  "phase": "final",
+  "model": "rf",
+  "features": "all",
+  "edges": "none",
+  "recipe": null,
+  "extras": [],
+  "extras_graph": "real",
+  "embedding": {
+    "model": "sage",
+    "edges": "real",
+    "recipe": "lr3e-3_wd5e-4"
+  },
+  "seed": 43,
+  "smoke_test": false,
+  "device": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "feature_columns": "93 local + 72 neighbour aggregates",
+  "n_model_inputs": 229,
+  "n_extra_columns": 64,
+  "edges_meaning": "no edges (the model sees each transaction alone)",
+  "splits": {
+    "train": {
+      "steps": [
+        1,
+        29
+      ],
+      "nodes": 120804,
+      "edges": 140223,
+      "labelled": 26381,
+      "illicit": 2871
+    },
+    "validation": {
+      "steps": [
+        30,
+        34
+      ],
+      "nodes": 15461,
+      "edges": 16620,
+      "labelled": 3513,
+      "illicit": 591
+    },
+    "test": {
+      "steps": [
+        35,
+        49
+      ],
+      "nodes": 67504,
+      "edges": 77512,
+      "labelled": 16670,
+      "illicit": 1083
+    }
+  },
+  "threshold_rule": "maximise illicit F1 on validation, apply unchanged to other splits",
+  "class_imbalance": "class_weight=balanced",
+  "sklearn_settings": {
+    "n_estimators": 100,
+    "max_depth": null,
+    "class_weight": "balanced"
+  },
+  "embedding_settings": {
+    "model": "sage",
+    "edges": "real",
+    "recipe": "lr3e-3_wd5e-4",
+    "dim": 64,
+    "train_nodes": "out-of-fold, 5 contiguous step groups",
+    "recipe_settings": {
+      "lr": 0.003,
+      "weight_decay": 0.0005,
+      "max_epochs": 1000,
+      "min_epochs": 100,
+      "patience": 100,
+      "stop_metric": "pr_auc"
+    }
+  }
+}
