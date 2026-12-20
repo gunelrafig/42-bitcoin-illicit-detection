@@ -1,0 +1,29 @@
+{
+  "verified_at_utc": "2026-12-20T07:03:29.156836+00:00",
+  "service_id": "srv-dcjnmqks728c7390rjog",
+  "deploy_id": "dep-dcjnpn61egvs73ca1jvg",
+  "dashboard": "https://dashboard.render.com/web/srv-dcjnmqks728c7390rjog",
+  "public_url": "https://team42-transaction-panel.onrender.com",
+  "branch": "gunel/public-panel",
+  "commit": "e790ba4f74fc8c4612faade9cf547857ed3736d0",
+  "plan": "free",
+  "region": "frankfurt",
+  "docker_build": "PASS",
+  "deploy_status": "LIVE",
+  "http_and_hosted_inference": "PASS",
+  "known_case": "253720003",
+  "known_scores": {
+    "rf": 0.56,
+    "sage_rounded": 0.525
+  },
+  "unknown_case": "299090855",
+  "unknown_label_handling": "PASS",
+  "shared_review_queue": "PASS",
+  "first_page_load": "PASS",
+  "repository_visibility": "public; user explicitly approved public deployment assets",
+  "limits": [
+    "Free service sleeps after inactivity; cold starts may take 50 seconds or more.",
+    "Review ledger is shared and ephemeral; it may reset on restart or redeploy.",
+    "RF93 and SAGE93 seed42 demo models, not the slide hybrid."
+  ]
+}

@@ -22,4 +22,4 @@ The demonstration review ledger is shared by visitors and starts empty. On Rende
 
 ## Verification
 
-Source compilation and the local public panel's two-model inference passed before deployment. Docker build, Render readiness and hosted inference must be verified remotely before claiming the hosted service is working.
+Docker build and Render deployment passed. The service is live at https://team42-transaction-panel.onrender.com/ and works independently of the host PC. Hosted HTTP200, RF/GraphSAGE inference, fixed-threshold decisions, unknown-label handling and the shared review queue passed. First page reload loaded the sample and enabled analysis. See `deployment-verification.json`; full callback evidence is retained locally. Click “İş sahəsini yenilə” to refresh the current shared review counts after opening the page.

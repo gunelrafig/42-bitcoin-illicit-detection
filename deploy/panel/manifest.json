@@ -19,8 +19,8 @@
       "sha256": "e3e24260cd23c494c7d30d649acaa25ccbad2ca3cf775238ef9dbca61119c93f"
     },
     "README.md": {
-      "bytes": 1769,
-      "sha256": "821ff09b5d93712571f34ba89b2fad60cba9dc9f871f6054c8d253f43a50c3c4"
+      "bytes": 2070,
+      "sha256": "5cb0b1fd3aa939224e2c91c322eb29eb7994de95f3913e9ad3f6e235bc7672d8"
     },
     "app/__init__.py": {
       "bytes": 43,
@@ -201,6 +201,10 @@
     "src/training.py": {
       "bytes": 6473,
       "sha256": "a6584454f647285a4f1d09d3f61cb90f2defccb70ddb7bb7b83c3e26632a5005"
+    },
+    "deployment-verification.json": {
+      "bytes": 1078,
+      "sha256": "04b2332a4b8816321a37632ce380fe574ec4fa1ff349ce4e859074104d87a6b3"
     }
   }
 }
