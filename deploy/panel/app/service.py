@@ -87,6 +87,26 @@ class DemoService:
             mask = torch.ones(graph.num_nodes, dtype=torch.bool) if category == "any" else graph.y == categories[category]
             return [str(int(value)) for value in graph.tx_id[mask][:limit]]
 
+    def ranked_transactions(self, first_run, second_run, sort_model="rf", limit=50):
+        """Rank all validation nodes by one named model, without consulting labels."""
+        if sort_model not in {"rf", "sage"} or not 1 <= int(limit) <= 100:
+            raise ValueError("Invalid ranking options")
+        with self._lock:
+            left, lc, lm, _, _ = self._scores(first_run)
+            right, rc, rm, _, _ = self._scores(second_run)
+            graph = self._graph(lc["features"])
+            other = self._graph(rc["features"])
+            ids = graph.tx_id.numpy()
+            if not np.array_equal(ids, other.tx_id.numpy()):
+                raise ValueError("Model transaction orders differ")
+            if lc["model"] != "rf" or rc["model"] != "sage":
+                raise ValueError("Ranking requires the RF and GraphSAGE demonstration pair")
+            scores = left if sort_model == "rf" else right
+            order = np.lexsort((ids, -scores))[:int(limit)]
+            return [dict(tx_id=str(int(ids[i])), rf=float(left[i]), sage=float(right[i]),
+                         flagged=bool(left[i] >= float(lm["threshold"]) or right[i] >= float(rm["threshold"])))
+                    for i in order]
+
     def _row(self, tx_id, graph):
         try:
             value = int(tx_id)

@@ -87,6 +87,26 @@ class DemoService:
             mask = torch.ones(graph.num_nodes, dtype=torch.bool) if category == "any" else graph.y == categories[category]
             return [str(int(value)) for value in graph.tx_id[mask][:limit]]
 
+    def ranked_transactions(self, first_run, second_run, sort_model="rf", limit=50):
+        """Rank all validation nodes by one named model, without consulting labels."""
+        if sort_model not in {"rf", "sage"} or not 1 <= int(limit) <= 100:
+            raise ValueError("Invalid ranking options")
+        with self._lock:
+            left, lc, lm, _, _ = self._scores(first_run)
+            right, rc, rm, _, _ = self._scores(second_run)
+            graph = self._graph(lc["features"])
+            other = self._graph(rc["features"])
+            ids = graph.tx_id.numpy()
+            if not np.array_equal(ids, other.tx_id.numpy()):
+                raise ValueError("Model transaction orders differ")
+            if lc["model"] != "rf" or rc["model"] != "sage":
+                raise ValueError("Ranking requires the RF and GraphSAGE demonstration pair")
+            scores = left if sort_model == "rf" else right
+            order = np.lexsort((ids, -scores))[:int(limit)]
+            return [dict(tx_id=str(int(ids[i])), rf=float(left[i]), sage=float(right[i]),
+                         flagged=bool(left[i] >= float(lm["threshold"]) or right[i] >= float(rm["threshold"])))
+                    for i in order]
+
     def _row(self, tx_id, graph):
         try:
             value = int(tx_id)
@@ -145,6 +165,24 @@ class DemoService:
         if config != saved:
             raise ValueError("Checkpoint configuration differs from the selected run")
 
+    def _network_details(self, tx_id):
+        """Describe actual directed input/output links, without consulting labels."""
+        graph = self._graph("local")
+        center = self._row(tx_id, graph)
+        source, target = graph.edge_index
+        touching = (source == center) | (target == center)
+        nearby = torch.unique(graph.edge_index[:, touching]).tolist()
+        neighbors = [n for n in nearby if n != center]
+        selected = {center, *neighbors[:29]}
+        relations = []
+        for a, b in graph.edge_index[:, touching].t().tolist():
+            if a in selected and b in selected:
+                relations.append(dict(source=str(int(graph.tx_id[a])), target=str(int(graph.tx_id[b])),
+                                      direction="Daxil olur" if b == center else "Çıxır",
+                                      time_step=int(graph.time_step[center])))
+        return dict(incoming=int((target == center).sum()), outgoing=int((source == center).sum()),
+                    total_neighbors=len(neighbors), shown_neighbors=min(29, len(neighbors)), relations=relations)
+
     def _network(self, tx_id):
         from pyvis.network import Network
         graph = self._graph("local")
@@ -158,7 +196,11 @@ class DemoService:
         for position, row in enumerate(selected):
             angle = 2 * math.pi * max(0, position - 1) / max(1, len(selected) - 1)
             ident = str(int(graph.tx_id[row]))
-            net.add_node(ident, label=ident, title=f"Transaction {ident}",
+            sends = bool(((source == row) & (target == center)).any())
+            receives = bool(((source == center) & (target == row)).any())
+            role = "Seçilən əməliyyat" if row == center else (
+                "İkitərəfli əlaqə" if sends and receives else ("Vəsait göndərən" if sends else "Vəsait alan"))
+            net.add_node(ident, label=f"{role}\n{ident}", title=f"{role}: {ident}", font={"size": 13},
                          color="#172c3e" if row == center else "#62b5a8", size=26 if row == center else 16,
                          x=0 if row == center else 170 * math.cos(angle),
                          y=0 if row == center else 170 * math.sin(angle))
@@ -171,6 +213,48 @@ class DemoService:
     def analyze(self, tx_id, run_ids):
         """Look up an existing transaction and record actual checkpoint inference."""
         return self.inspect(tx_id, run_ids, "Historical lookup", None)
+
+    def explain(self, tx_id, run_id):
+        """Probe RF sensitivity against validation medians; not causal attribution.
+
+        Probe the five globally most important RF features independently. This
+        deliberately does not claim they are the five largest local effects.
+        Labels, original graph features and model weights are never modified.
+        """
+        with self._lock:
+            scores, config, metrics, artifact, _ = self._scores(run_id)
+            graph = self._graph(config["features"])
+            row = self._row(tx_id, graph)
+            output = dict(model=config["model"].upper(), score=float(scores[row]),
+                          threshold=float(metrics["threshold"]), feature_count=graph.num_node_features,
+                          method="unsupported", items=[], reference="validation median",
+                          global_ranked_only=True)
+            if config["model"] != "rf":
+                return output
+            saved = joblib.load(artifact)
+            self._check_config(config, saved["config"])
+            model = saved["model"]
+            importance = np.asarray(model.feature_importances_)
+            if importance.shape != (graph.num_node_features,) or not np.isfinite(importance).all():
+                raise ValueError("Invalid feature importance information")
+            x = graph.x.numpy()
+            original = x[row].copy()
+            reference = np.median(x, axis=0)
+            selected = np.argsort(-importance, kind="stable")[:5]
+            probes = np.repeat(original[None, :], len(selected) + 1, axis=0)
+            for index, feature in enumerate(selected, 1):
+                probes[index, feature] = reference[feature]
+            values = illicit_probabilities(model, probes)
+            if not np.isfinite(values).all() or not np.isclose(values[0], scores[row], atol=1e-12, rtol=0):
+                raise ValueError("Explanation baseline differs from the recorded inference")
+            output["method"] = "rf_reference_sensitivity"
+            output["items"] = [
+                dict(feature=f"F{int(feature)+1:03d}", value=float(original[feature]),
+                     reference_value=float(reference[feature]), score_if_reference=float(values[index]),
+                     delta=float(values[0] - values[index]))
+                for index, feature in enumerate(selected, 1)
+            ]
+            return output
 
     def inspect(self, tx_id, run_ids, channel, amount):
         """Persist the illustrative receipt, then score actual validation features."""
@@ -215,7 +299,7 @@ class DemoService:
                     db.execute("UPDATE receipts SET status='failed', error=? WHERE id=?", (str(error), receipt))
                 raise
             return {"receipt_id": receipt, "tx_id": str(tx_id), "created_at": created, "results": results,
-                    "graph_html": graph_html, "events": events,
+                    "graph_html": graph_html, "network_details": self._network_details(tx_id), "events": events,
                     "time_step": int(graph.time_step[row]),
                     "source": "Actual checkpoint inference on historical validation data. No payment is transmitted."}
 

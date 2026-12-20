@@ -58,3 +58,6 @@ body{background:var(--canvas)!important}
 #review-ledger{min-width:0!important;width:100%!important;max-width:100%!important}#review-ledger table{width:100%!important;table-layout:fixed}#review-ledger td,#review-ledger th{overflow-wrap:anywhere!important;white-space:normal!important}.gradio-container .row,.gradio-container .column{min-width:0}
 
 .gradio-container{width:100%!important;min-width:0!important;box-sizing:border-box!important}.gradio-container .tabitem{min-width:0!important;max-width:100%!important}#workspace-tabs,#context-tabs{min-width:0!important;width:100%!important;box-sizing:border-box!important}
+
+/* Prioritized worklist and concise transaction detail. */
+#ranked-transactions table{font-family:inherit!important;font-size:13px!important}#ranked-transactions tbody tr{cursor:pointer}#ranked-transactions tbody tr:hover{background:#eaf4f0!important}.detail-title{padding:22px 0 8px}.detail-title h2{font-size:24px!important;margin:6px 0}.action-note{border-left:4px solid var(--green);background:var(--softgreen);padding:16px 20px;margin:8px 0 18px;line-height:1.7}.action-note.flagged{border-color:var(--amber);background:var(--softamber)}.action-note p{margin:5px 0}.score-foot{display:none!important}

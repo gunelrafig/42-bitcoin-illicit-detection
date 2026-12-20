@@ -30,7 +30,7 @@ def _translate(value):
     return {
         "Flagged for review": "Yoxlama üçün işarələndi",
         "Below review threshold": "Yoxlama həddindən aşağıdır",
-        "pending": "Yoxlama gözləyir",
+        "pending": "Analitik baxışı qeyd edilməyib",
         "reviewed": "Yoxlanılıb",
         "received": "Qəbul edilib",
         "failed": "Analiz alınmayıb",
@@ -283,218 +283,112 @@ def _case_choices(rows):
 
 
 def build_app(service=None):
-    """Build the application with an injectable inference/review service."""
+    """A ranked worklist opens a selected transaction and a concrete next step."""
     if service is None:
         from app.service import DemoService
         service = DemoService()
-    startup_error = ""
-    try:
-        runs = service.list_runs()
-    except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
-        runs, startup_error = [], _error_message(error)
-    samples = []
-    if runs:
-        try:
-            samples = service.list_samples("any", limit=30)
-        except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
-            startup_error = _error_message(error)
-    choices = [(_run_label(r), r["id"]) for r in runs]
+    runs = service.list_runs()
     first, second = _default_model_pair(runs)
-    try:
-        queue_rows = _queue_rows(service.review_queue())
-        stats = service.queue_stats()
-    except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
-        queue_rows, stats = [], {"unavailable": True}
-        startup_error = _error_message(error)
 
-    def queue_state():
+    def history():
+        return _queue_rows(service.review_queue())
+
+    def refresh_ranking(sort_model):
         try:
-            rows = _queue_rows(service.review_queue())
-            cases = _case_choices(rows)
-            return rows, gr.update(choices=cases, value=cases[0][1] if cases else None), _stats(service.queue_stats(), service.list_runs())
+            ranked = service.ranked_transactions(first, second, sort_model, limit=50)
+            rows = [[i, r["tx_id"], _number(r["rf"]), _number(r["sage"]),
+                     "Əlavə yoxlama" if r["flagged"] else "Model siqnalı yoxdur"]
+                    for i, r in enumerate(ranked, 1)]
+            model = "RF" if sort_model == "rf" else "GraphSAGE"
+            note = (f"**{model} göstəricisinə görə yüksəkdən aşağıya ilk {len(rows)} əməliyyat.** "
+                    "Hər əməliyyat bir dəfə göstərilir. Etiketlər sıralamada istifadə olunmur. "
+                    "İki modelin balları birləşdirilmir; hər modelin öz həddi var.")
+            return rows, note, history()
         except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
             raise gr.Error(_error_message(error)) from error
 
-    def refresh(category, chosen_first, chosen_second):
-        try:
-            current = service.list_runs()
-            ids = {r["id"] for r in current}
-            updated = [(_run_label(r), r["id"]) for r in current]
-            new_first, new_second = _default_model_pair(current)
-            left = chosen_first if chosen_first in ids else new_first
-            right = chosen_second if chosen_second in ids else _replacement_partner(current, left, new_second)
-            examples = service.list_samples(category, limit=30) if current else []
-            rows, cases, summary = queue_state()
-            message = "ID daxil edin və ya təklif olunan əməliyyatı seçin." if examples else "Analizi aktivləşdirmək üçün saxlanmış modelləri və Elliptic CSV fayllarını qoşun."
-            return (_status(current), gr.update(choices=updated,value=left,interactive=bool(current)),
-                    gr.update(choices=updated,value=right,interactive=bool(current)),
-                    gr.update(choices=examples,value=examples[0] if examples else None),
-                    gr.update(interactive=bool(current and examples)), message, rows, cases, summary)
-        except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
-            raise gr.Error(_error_message(error)) from error
-
-    def choose_samples(category):
-        try:
-            values = service.list_samples(category, limit=30)
-            return gr.update(choices=values,value=values[0] if values else None)
-        except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
-            raise gr.Error(_error_message(error)) from error
-
-    def evaluate(tx_id, first_run, second_run):
+    def analyze(tx_id):
         if not tx_id or not str(tx_id).strip():
-            raise gr.Error("Analizə başlamazdan əvvəl əməliyyat ID-si daxil edin.")
-        selected = list(dict.fromkeys(r for r in (first_run, second_run) if r))
-        if not selected:
-            raise gr.Error("Əvvəlcə öyrədilmiş model qoşun və seçin.")
+            raise gr.Error("Siyahıdan əməliyyat seçin və ya mövcud ID-ni yazın.")
         try:
-            record = service.analyze(str(tx_id).strip(), selected)
+            record = service.analyze(str(tx_id).strip(), [first, second])
             results = {r["run"]: r for r in record["results"]}
-            left = results.get(first_run) or record["results"][0]
-            right = results.get(second_run)
-            receipt_html = ('<div class="receipt-line"><span class="receipt-check">Analiz qeydə alındı</span>'
-                            f'<strong>{_escape(record["receipt_id"])}</strong><span>Əməliyyat {_escape(record["tx_id"])}</span></div>')
-            rows, cases, summary = queue_state()
-            current_runs = service.list_runs()
-            primary_title = _result_title(left, current_runs)
-            comparison_title = _result_title(right, current_runs)
-            return (_score_card(left,primary_title),_score_card(right,comparison_title),
-                    _graph_frame(record.get("graph_html",""), record.get("network_details")),_events(record.get("events",[])),receipt_html,
-                    rows,str(record["tx_id"]),"Həqiqi etiket gizlidir",gr.update(interactive=True),cases,summary,
-                    str(left["run"]),gr.update(interactive=True),_explanation_empty())
+            left, right = results[first], results[second]
+            flagged = any(r["score"] >= r["threshold"] for r in record["results"])
+            title = f'<div class="detail-title"><span class="eyebrow">SEÇİLMİŞ ƏMƏLİYYAT</span><h2>{_escape(record["tx_id"])}</h2></div>'
+            if flagged:
+                recommendation = '<div class="action-note flagged"><strong>Tövsiyə: əlavə araşdırın</strong><p>Ən azı bir model öz yoxlama həddinə çatıb. Əlaqələrə və mövcud sübutlara baxın; qanunsuzluq barədə yekun qərar verməzdən əvvəl insan yoxlaması aparın.</p></div>'
+            else:
+                recommendation = '<div class="action-note"><strong>Tövsiyə: model əlavə yoxlama siqnalı vermir</strong><p>Hər iki nəticə öz həddindən aşağıdır. Digər şübhəli məlumat yoxdursa, əvvəlcə işarələnən əməliyyatlara baxın. Bu nəticə əməliyyatın qanuni olduğuna zəmanət deyil.</p></div>'
+            return (str(record["tx_id"]), title, _score_card(left, "Əməliyyatın öz göstəriciləri"),
+                    _score_card(right, "Göstəricilər və əlaqələr"), recommendation,
+                    _graph_frame(record["graph_html"], record["network_details"]),
+                    "Etiket gizlidir", record["receipt_id"], gr.update(interactive=True), "", history(), str(record["tx_id"]))
         except (OSError, ValueError, RuntimeError, KeyError, sqlite3.Error) as error:
             raise gr.Error(_error_message(error)) from error
 
-    def reveal(scored_tx_id):
-        if not scored_tx_id:
-            raise gr.Error("Həqiqi etiketi göstərməzdən əvvəl əməliyyatı analiz edin.")
-        try:
-            return _label_text(service.reveal(scored_tx_id))
-        except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
-            raise gr.Error(_error_message(error)) from error
+    def select_transaction(rows, event: gr.SelectData):
+        if not event.selected:
+            return tuple(gr.skip() for _ in range(12))
+        row = event.index[0] if isinstance(event.index, (list, tuple)) else event.index
+        return analyze(rows[int(row)][1])
 
-    def review(receipt_id):
+    def reveal(tx_id):
+        if not tx_id:
+            raise gr.Error("Əvvəlcə əməliyyat seçin.")
+        return _label_text(service.reveal(tx_id))
+
+    def reviewed(receipt_id):
         if not receipt_id:
-            raise gr.Error("Yoxlanılmış kimi qeyd etmək üçün bir hal seçin.")
-        try:
-            service.mark_reviewed(receipt_id)
-            rows, cases, summary = queue_state()
-            return rows,cases,summary,f"{receipt_id} yoxlanılmış kimi qeyd edildi."
-        except (OSError, ValueError, RuntimeError, sqlite3.Error) as error:
-            raise gr.Error(_error_message(error)) from error
-
-    def explain(scored_tx_id, scored_primary_run):
-        if not scored_tx_id or not scored_primary_run:
-            raise gr.Error("Təsiri yoxlamaq üçün əvvəlcə əməliyyatı analiz edin.")
-        try:
-            return _explanation_report(service.explain(scored_tx_id, scored_primary_run))
-        except (OSError, ValueError, RuntimeError, KeyError, TypeError, sqlite3.Error) as error:
-            raise gr.Error(_error_message(error)) from error
+            raise gr.Error("Əvvəlcə əməliyyat seçin.")
+        service.mark_reviewed(receipt_id)
+        return "Analitik baxışı qeyd edildi. Model nəticələri dəyişmir.", history()
 
     with gr.Blocks(title="Əməliyyat analitikası · Komanda 42") as demo:
-        scored_id = gr.State("")
-        scored_primary_run = gr.State("")
-        gr.HTML('<header class="app-header"><div class="app-identity"><div class="brand-mark">42</div>'
-                '<div><span class="brand-eyebrow">KOMANDA 42 / ƏMƏLİYYAT ANALİTİKASI</span><h1>Əvvəlcə hansı əməliyyata baxaq?</h1></div></div>'
-                '<div class="header-context"><span class="context-dot"></span>Tarixi məlumatların analizi<span class="workspace-tag">TƏDQİQAT</span></div></header>')
-        with gr.Row(elem_id="workspace-toolbar"):
-            status = gr.HTML(_status(runs),scale=8)
-            refresh_button = gr.Button("İş sahəsini yenilə",variant="secondary",size="sm",scale=2,elem_id="refresh-workspace")
-        summary = gr.HTML(_stats(stats,runs),elem_id="workspace-summary")
-        gr.HTML('<div class="model-version-note"><strong>Bu paneldə nə işləyir?</strong><p>RF və GraphSAGE üçün hər əməliyyatın 93 öz göstəricisi istifadə olunur; GraphSAGE əlavə olaraq əlaqələrdən məlumat toplayır. Hazır demo modelləri əvvəlki 135 nömrəli eksperimentin seed 42 versiyalarıdır.</p><details><summary>Slayddakı 0,79 nəticəsi ilə fərqi</summary><p>Slayddakı təxminən 0,79 F1 ayrıca hibrid eksperimentə aiddir: RF-in 165 girişinə GNN-in öyrəndiyi 64 rəqəmlik təsvir əlavə edilir (229 giriş). Orada üç təkrarın ortalaması göstərilir. Buradakı iki kart həmin hibridi göstərmir; seçilən bir əməliyyata bu iki demo modelinin verdiyi risk göstəriciləridir.</p></details></div>')
-        with gr.Tabs(elem_id="workspace-tabs"):
-            with gr.Tab("Əməliyyatı analiz et",id="analyze"):
-                gr.HTML('<div class="section-heading"><div><span class="eyebrow">ƏMƏLİYYATI ARAŞDIRIN</span><h2>Seçin. Analiz edin. Yoxlayın.</h2>'
-                        '<p>İki modelin eyni əməliyyat üçün əlavə yoxlama təklif edib-etmədiyini görün.</p></div><span class="section-step">01 / ANALİZ</span></div>'
-                        '<div class="workflow-guide" aria-label="İş prosesi"><span><b>1</b> Əməliyyat seçin</span><span><b>2</b> Nəticəyə və əlaqələrə baxın</span><span><b>3</b> Yoxlama növbəsində qeyd edin</span></div>')
-                with gr.Row(equal_height=False,elem_id="analysis-layout"):
-                    with gr.Column(scale=4,min_width=285,elem_id="lookup-panel"):
-                        gr.HTML('<div class="panel-heading"><span class="panel-number">01</span><h3>Əməliyyat tapın</h3></div>')
-                        tx_id = gr.Dropdown(choices=samples,value=samples[0] if samples else None,allow_custom_value=True,
-                                            label="Əməliyyat ID-si",info="Siyahıdan nümunə seçin və ya mövcud ID-ni yazın.",elem_id="transaction-id")
-                        input_note = gr.Markdown(startup_error or ("Tarixi məlumatdan hazır nümunə seçilib. Başlamaq üçün analiz düyməsinə basın." if samples else
-                            "**Başlamaq üçün modelləri qoşun.** Saxlanmış modellər və Elliptic CSV faylları tələb olunur. Onlar olmadan risk göstəricisi hesablanmır."),elem_classes=["input-note"])
-                        evaluate_button = gr.Button("Əməliyyatı analiz et →",variant="primary",interactive=bool(runs and samples),elem_id="evaluate-button")
-                        gr.HTML('<div class="lookup-method"><span class="method-dot"></span><span>Eyni əməliyyat, iki müstəqil model qiymətləndirməsi.</span></div>')
-                        with gr.Accordion("Model seçimi · texniki sazlamalar",open=False,elem_id="model-settings"):
-                            run_a = gr.Dropdown(choices=choices,value=first,label="Əsas model / versiya",interactive=bool(runs))
-                            run_b = gr.Dropdown(choices=choices,value=second,label="Müqayisə modeli / versiya (istəyə görə)",interactive=bool(runs))
-                            gr.Markdown("Düzgün müqayisə üçün eyni göstərici dəstini və təsadüfi başlanğıc dəyərini (seed) seçin.",elem_classes=["small-note"])
-                        with gr.Accordion("Nümunələrin seçilməsi",open=False):
-                            category = gr.Dropdown(choices=[("Mənbədəki sıra · bütün etiketlər","any"),("Qanuni etiketli nümunələr","licit"),("Qanunsuz etiketli nümunələr","illicit"),("Etiketi naməlum nümunələr","unknown")],
-                                                   value="any",label="Nümunə filtri")
-                            gr.Markdown("Filtr bazadakı etiketlərdən istifadə edir. İlkin siyahı risk göstəricisinə görə deyil, mənbədəki sıraya görə verilir.",elem_classes=["small-note"])
-                    with gr.Column(scale=8,min_width=340,elem_id="results-panel"):
-                        with gr.Row(elem_id="results-heading"):
-                            gr.HTML('<div class="panel-heading"><span class="panel-number">02</span><h3>Yoxlama tövsiyəsi</h3></div>',scale=8)
-                            gr.HTML('<span class="human-review-tag">Son qərarı insan verir</span>',scale=3)
-                        receipt = gr.HTML('<div class="receipt-empty">Analiz nəticəsi burada görünəcək</div>')
-                        with gr.Row(equal_height=True,elem_id="score-comparison"):
-                            card_a = gr.HTML(_empty_score("Əsas model"),elem_classes=["score-column"])
-                            card_b = gr.HTML(_empty_score("Müqayisə modeli"),elem_classes=["score-column"])
-                        gr.Markdown("**Risk göstəricisi 0–1 arasındadır:** yüksək rəqəm həmin modelin əməliyyatı daha şübhəli qiymətləndirdiyini bildirir. Məsələn, 0,100 “10% qanunsuzdur” demək deyil. Hər model öz yoxlama həddindən istifadə edir. İşarələnmə qanunsuzluğun sübutu deyil; əlavə araşdırma tövsiyəsidir.",elem_classes=["score-disclaimer"])
-                        with gr.Accordion("Məlumatda cavab məlumdurmu?",open=False,elem_id="label-check",elem_classes=["truth-panel"]):
-                            gr.Markdown("Modelin nəticəsini məlumatdakı əvvəlcədən verilmiş etiketlə müqayisə edin.",elem_classes=["small-note"])
-                            with gr.Row():
-                                reveal_button = gr.Button("Həqiqi etiketi göstər",interactive=False,size="sm")
-                                ground_truth = gr.Textbox(value="Həqiqi etiket gizlidir",label="Bazadakı həqiqi etiket",interactive=False,container=False)
-                            gr.Markdown("**Naməlum etiket normal demək deyil.** Belə əməliyyat da risk göstəricisi alır, amma modelin düzgün cavab verib-vermədiyini təsdiqləmək olmur.",elem_classes=["small-note"])
-                with gr.Row(elem_id="network-section"):
-                    with gr.Column():
-                        gr.HTML('<div class="section-heading compact"><div><span class="eyebrow">ƏLAVƏ BAXIŞ</span><h2>Əməliyyat kimlərlə əlaqəlidir?</h2><p>Oxlar vəsaitin bir əməliyyatdan digərinə keçməsini göstərir.</p></div><span class="section-step">03 / ARAŞDIR</span></div>')
-                        with gr.Tabs(elem_id="context-tabs"):
-                            with gr.Tab("Əməliyyat şəbəkəsi"):
-                                graph = gr.HTML(_graph_frame(""))
-                                gr.Markdown("**Əlaqə necə müəyyən edilir?** Mənbədə A → B əlaqəsi A əməliyyatının vəsaitinin B əməliyyatında istifadə edildiyini göstərir. Ox məbləğ və ya göstərici oxşarlığına görə çəkilmir. ID-lər müştəri adı deyil, əməliyyat kodudur. Qrafda yalnız birbaşa əlaqələrin bir hissəsi göstərilir; əlaqə özü şübhənin sübutu deyil.",elem_classes=["small-note"])
-                            with gr.Tab("Emal addımları"):
-                                events = gr.HTML('<div class="trace-empty">Analizi başladanda emal addımları burada qeydə alınacaq.</div>')
-                            with gr.Tab("Model nəyə həssasdır?"):
-                                gr.Markdown("Bir göstəricinin rəqəmini dəyişsək, model əməliyyatı daha şübhəli qiymətləndirər, yoxsa daha az şübhəli? Bu sınaq RF-in reaksiyasını göstərir; əsl əməliyyatı dəyişmir.",elem_classes=["small-note"])
-                                explain_button = gr.Button("Dəyişikliyi yoxla",interactive=False,variant="secondary",elem_id="explain-button")
-                                explanation = gr.HTML(_explanation_empty(),elem_id="sensitivity-output")
-            with gr.Tab("Yoxlama növbəsi",id="queue"):
-                gr.HTML('<div class="section-heading"><div><span class="eyebrow">ANALİTİKİN İŞ SİYAHISI</span><h2>Analiz olunan əməliyyatlar</h2>'
-                        '<p>Əvvəlki analizləri burada görün. Araşdırmanı tamamladıqdan sonra halı “Yoxlanılıb” kimi qeyd edin.</p></div><span class="section-step">04 / QEYD ET</span></div>')
-                gr.Markdown("Bir sətir bir analizdir. İki model seçilibsə, eyni əməliyyatın iki ayrı qiymətləndirməsi yan-yana görünür. Ən azı bir model işarələyibsə “Əlavə yoxlama” yazılır. Siyahı analiz vaxtına görədir.",elem_classes=["small-note"])
-                ledger = gr.Dataframe(headers=QUEUE_HEADERS,value=queue_rows,interactive=False,
-                    datatype=["str"] * 7,wrap=True,column_widths=["14%", "9%", "12%", "21%", "21%", "11%", "12%"],elem_id="review-ledger")
-                with gr.Row(elem_id="review-controls"):
-                    receipt_choice = gr.Dropdown(choices=_case_choices(queue_rows),value=queue_rows[0][0] if queue_rows else None,label="Hal seçin",scale=5)
-                    review_button = gr.Button("Yoxlanılmış kimi qeyd et",variant="primary",scale=2,elem_id="mark-reviewed")
-                    refresh_history = gr.Button("Növbəni yenilə",variant="secondary",scale=2)
-                review_note = gr.Markdown("Yoxlama vəziyyəti analitikin iş qeydidir; modelin qərarını və bazadakı etiketi dəyişmir.",elem_classes=["small-note"])
-            with gr.Tab("İş sahəsi haqqında",id="method"):
-                gr.HTML('<div class="section-heading"><div><span class="eyebrow">QISA BƏLƏDÇİ</span><h2>Panel nə edir?</h2>'
-                        '<p>Model araşdırmaya kömək edir; əməliyyatı bloklamır və hüquqi hökm vermir.</p></div></div>')
-                gr.Markdown("""### 1. Seçin və analiz edin
-Hazır siyahıdan tarixi əməliyyat seçin. Öyrədilmiş modellər həmin əməliyyat üçün risk göstəricisi hesablayır. Analiz zamanı model yenidən öyrədilmir.
-
-### 2. Tövsiyəni anlayın
-Risk göstəricisi modelin saxlanmış həddinə çatırsa, əlavə yoxlama təklif olunur. Məsələn, hədd 0,56 olduqda 0,60 risk göstəricisi işarələnir. Bu, “60% qanunsuzdur” demək deyil. Həddən aşağı risk göstəricisi da təhlükəsizliyə zəmanət vermir.
-
-### 3. Əlaqələrə və məlum etiketə baxın
-Qraf vəsaitin əməliyyatlar arasında hərəkətini göstərir. Əlaqə özü qanunsuzluğun sübutu deyil. Məlumatdakı etiket ayrıca açılır; naməlum etiket isə normal hesab olunmur.
-
-### 4. Yoxlamanı qeyd edin
-“Yoxlama növbəsi”ndən analiz qeydini seçib “Yoxlanılmış kimi qeyd et” düyməsinə basın. Bu işarə modelin risk göstəricisini və məlumatdakı etiketi dəyişmir.
-""",elem_id="method-copy")
-                with gr.Accordion("Məlumat, model versiyası və texniki məhdudiyyətlər",open=False,elem_id="method-details"):
-                    gr.Markdown("""- Panel Elliptic məlumatının **validation dövründəki 30-34-cü zaman addımlarını** göstərir. Test etiketləri burada açılmır.
-- Lokal nümayişdə əvvəlki 135 nömrəli eksperimentdən saxlanmış RF və GraphSAGE versiyaları qoşulub. Bunlar son test cədvəlinin avtomatik yenilənən modeli deyil. Panel həddi seçilmiş modelin öz faylından oxuyur.
-- 93 lokal göstərici əməliyyatın öz məlumatıdır. 165 göstəricili variantda 72 hazır qonşuluq xülasəsi də var. Qraf modelləri əlavə olaraq hazırlanmış əlaqələrdən istifadə edir.
-- Düzgün müqayisədə göstərici dəsti və seed (təsadüfi başlanğıc) eyni olmalıdır. Model seçimi əsas analiz səhifəsində açılan texniki sazlamalardadır.
-- Naməlum etiketlər qrafda iştirak edə bilər, amma nəzarətli təlim itkisinə və düzgünlük metriklərinə daxil edilmir.
-- RF göstərici yoxlaması beş göstəricini ayrıca validation medianı ilə əvəz edir. Bu, bütün lokal səbəblərin siyahısı, SHAP və ya səbəb-nəticə sübutu deyil. Göstəricilər anonimdir.
-- Bu, canlı bank bağlantısı deyil; ödəniş qəbul etmir, müştərinin şəxsi tarixçəsini qurmur və əməliyyat bloklamır. Analizlər nümayiş serverinin ortaq bazasında saxlanılır; server yenidən başladıqda qeydlər silinə bilər.
-""",elem_classes=["small-note"])
-        gr.HTML('<footer class="app-footer"><span><strong>KOMANDA 42</strong> &nbsp; Şəbəkə məlumatı kömək edirmi?</span><span>Tarixi məlumatlar · Öyrədilmiş modellər · Analitik yoxlaması</span></footer>')
-        refresh_button.click(refresh,inputs=[category,run_a,run_b],outputs=[status,run_a,run_b,tx_id,evaluate_button,input_note,ledger,receipt_choice,summary])
-        category.change(choose_samples,inputs=[category],outputs=[tx_id])
-        evaluate_button.click(evaluate,inputs=[tx_id,run_a,run_b],outputs=[card_a,card_b,graph,events,receipt,ledger,scored_id,ground_truth,reveal_button,receipt_choice,summary,scored_primary_run,explain_button,explanation],concurrency_limit=1)
-        reveal_button.click(reveal,inputs=[scored_id],outputs=[ground_truth])
-        review_button.click(review,inputs=[receipt_choice],outputs=[ledger,receipt_choice,summary,review_note])
-        refresh_history.click(queue_state,outputs=[ledger,receipt_choice,summary])
-        explain_button.click(explain,inputs=[scored_id,scored_primary_run],outputs=[explanation],concurrency_limit=1)
-    demo.team42_callbacks = {"refresh":refresh,"evaluate":evaluate,"reveal":reveal,"choose_samples":choose_samples,"review":review,"queue_state":queue_state,"explain":explain}
+        gr.HTML('<header class="app-header"><div class="app-identity"><div class="brand-mark">42</div><div><span class="brand-eyebrow">KOMANDA 42 / ƏMƏLİYYAT ANALİTİKASI</span><h1>Əvvəlcə hansı əməliyyata baxaq?</h1></div></div></header>')
+        gr.Markdown("**1. Sıralanmış siyahıya baxın → 2. Bir sətri seçin → 3. Tövsiyəni yoxlayın.**")
+        with gr.Row():
+            sort_model = gr.Dropdown(choices=[("RF-ə görə", "rf"), ("GraphSAGE-yə görə", "sage")], value="rf", label="Sıralama modeli", scale=3)
+            refresh_button = gr.Button("Siyahını yenilə", scale=1)
+        ranking_note = gr.Markdown("Əməliyyatların model nəticələri yüklənir…")
+        ranking = gr.Dataframe(headers=["Sıra", "Əməliyyat ID-si", "RF göstəricisi", "GraphSAGE göstəricisi", "Tövsiyə"],
+                               datatype=["number", "str", "str", "str", "str"], type="array", interactive=False,
+                               label="Araşdırma üçün əməliyyatlar · açmaq üçün sətri seçin", elem_id="ranked-transactions", max_height=370)
+        with gr.Row():
+            tx_id = gr.Textbox(label="Seçilmiş əməliyyat / ID ilə axtarış", placeholder="Siyahıdan seçin və ya mövcud ID-ni yazın", scale=4)
+            analyze_button = gr.Button("Əməliyyatı aç", variant="primary", scale=1)
+        detail_title = gr.HTML('<div class="detail-title"><h2>Siyahıdan əməliyyat seçin</h2><p>Nəticə, tövsiyə və əlaqələr aşağıda açılacaq.</p></div>')
+        recommendation = gr.HTML()
+        with gr.Row(equal_height=True):
+            card_a = gr.HTML(_empty_score("Random Forest"))
+            card_b = gr.HTML(_empty_score("GraphSAGE"))
+        gr.Markdown("Risk göstəricisi **0–1** arasındadır; təsdiqlənmiş qanunsuzluq faizi deyil. Yekun qərarı insan verir.", elem_classes=["small-note"])
+        with gr.Accordion("Əməliyyatın əlaqələrinə bax", open=False):
+            graph = gr.HTML(_graph_frame(""))
+            gr.Markdown("Oxlar mənbədəki vəsait axınını göstərir. Əlaqə oxşar göstəricilərə görə yaradılmır və özü qanunsuzluq sübutu deyil.")
+        with gr.Row():
+            receipt_id = gr.Textbox(visible=False)
+            analyzed_id = gr.Textbox(visible=False)
+            review_button = gr.Button("Analitik baxışını tamamladım", interactive=False)
+            review_note = gr.Markdown()
+        with gr.Accordion("Məlumatdakı həqiqi etiketlə müqayisə et", open=False):
+            reveal_button = gr.Button("Etiketi göstər")
+            ground_truth = gr.Textbox(label="Mənbədəki etiket", interactive=False)
+            gr.Markdown("Naməlum etiket normal demək deyil. Etiket sıralama və model balının hesablanmasında istifadə olunmur.")
+        with gr.Accordion("Analiz tarixçəsi", open=False):
+            ledger = gr.Dataframe(headers=QUEUE_HEADERS, value=[], type="array", interactive=False, elem_id="review-ledger")
+            gr.Markdown("Bu siyahı analiz vaxtına görədir. Baxış vəziyyəti modelin yoxlama tövsiyəsindən ayrıdır. Qeydlər nümayiş serverində ortaqdır və yenidən başladıqda silinə bilər.")
+        with gr.Accordion("Model və nümayiş haqqında", open=False):
+            gr.Markdown("RF və GraphSAGE: **93 öz göstəricisi**, seed 42. GraphSAGE əlavə olaraq real əlaqələrdən istifadə edir. Saxlanmış yoxlama hədləri RF üçün **0,560**, GraphSAGE üçün **0,860**-dır. Yalnız tarixi validation dövrü göstərilir; canlı ödəniş qəbul olunmur. Slayddakı təxminən 0,79 F1 ayrı hibrid eksperimentə aiddir və buradakı fərdi əməliyyat balı ilə eyni deyil.")
+        outputs = [tx_id, detail_title, card_a, card_b, recommendation, graph, ground_truth, receipt_id, review_button, review_note, ledger, analyzed_id]
+        demo.load(refresh_ranking, inputs=[sort_model], outputs=[ranking, ranking_note, ledger], concurrency_limit=1)
+        refresh_button.click(refresh_ranking, inputs=[sort_model], outputs=[ranking, ranking_note, ledger], concurrency_limit=1)
+        sort_model.change(refresh_ranking, inputs=[sort_model], outputs=[ranking, ranking_note, ledger], concurrency_limit=1)
+        ranking.select(select_transaction, inputs=[ranking], outputs=outputs, concurrency_limit=1)
+        analyze_button.click(analyze, inputs=[tx_id], outputs=outputs, concurrency_limit=1)
+        reveal_button.click(reveal, inputs=[analyzed_id], outputs=[ground_truth])
+        review_button.click(reviewed, inputs=[receipt_id], outputs=[review_note, ledger])
+    demo.team42_callbacks = dict(refresh_ranking=refresh_ranking, analyze=analyze, reveal=reveal, reviewed=reviewed)
     return demo
 
 

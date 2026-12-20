@@ -19,24 +19,24 @@
       "sha256": "e3e24260cd23c494c7d30d649acaa25ccbad2ca3cf775238ef9dbca61119c93f"
     },
     "README.md": {
-      "bytes": 2070,
-      "sha256": "5cb0b1fd3aa939224e2c91c322eb29eb7994de95f3913e9ad3f6e235bc7672d8"
+      "bytes": 2771,
+      "sha256": "cd982d3b8f4ccddbd0a3e4e209e7f3e5a526b683d5d566d1d944c616a731ebeb"
     },
     "app/__init__.py": {
       "bytes": 43,
       "sha256": "1e8eac918189e31be411d45cbaf8a6e3c03ef334f18edca50d5867a685b97e70"
     },
     "app/main.py": {
-      "bytes": 40036,
-      "sha256": "e6fb58eb0738f51c0b53e4ad80608c1dd622ed90e9e4ab1d383c2aaf8e94eee2"
+      "bytes": 28157,
+      "sha256": "e54d664cfd83412401e344f7ff083a3110d0ba11a12fa73b490e96ea41b40baf"
     },
     "app/service.py": {
-      "bytes": 18762,
-      "sha256": "247912e375efe5b0b6e8034be1f120f5d53682b228947e015bdb10a59cd49951"
+      "bytes": 19981,
+      "sha256": "74726511a73848a2a8620f8c26d3c2ddeca65328e6028cdb643495424180f4cd"
     },
     "app/theme.css": {
-      "bytes": 22407,
-      "sha256": "fb99d42a2c0676af4271445310651a36ddf06dc8dc1514f5d848549eb684fa12"
+      "bytes": 23014,
+      "sha256": "9c35b28829e1071275dc22b553ce181042b7c5a34b42d13812bca6e66cf5399d"
     },
     "data/demo_validation/raw/elliptic_txs_classes.csv": {
       "bytes": 253746,
@@ -205,6 +205,10 @@
     "deployment-verification.json": {
       "bytes": 1078,
       "sha256": "04b2332a4b8816321a37632ce380fe574ec4fa1ff349ce4e859074104d87a6b3"
+    },
+    "tests/test_ranking.py": {
+      "bytes": 1722,
+      "sha256": "f0747251ca24d103e9a56a7a18b5fbd3f30bc5ae6ec8203f3f1314d21ea4d1c7"
     }
   }
 }

@@ -23,3 +23,9 @@ The demonstration review ledger is shared by visitors and starts empty. On Rende
 ## Verification
 
 Docker build and Render deployment passed. The service is live at https://team42-transaction-panel.onrender.com/ and works independently of the host PC. Hosted HTTP200, RF/GraphSAGE inference, fixed-threshold decisions, unknown-label handling and the shared review queue passed. First page reload loaded the sample and enabled analysis. See `deployment-verification.json`; full callback evidence is retained locally. Click “İş sahəsini yenilə” to refresh the current shared review counts after opening the page.
+
+## Prioritized worklist
+
+The main screen ranks all validation transactions by either RF or GraphSAGE and displays the top50 unique IDs. Sorting never consults labels and never averages the two model scores. Ties use the numeric transaction ID. Selecting a row opens both model results, a next-step recommendation and optional connections. Human review state is separate from model flags. Ranking itself creates no review receipts. Technical provenance and labels are collapsed secondary details; the old sensitivity view is removed from this streamlined interface.
+
+Checks: `python tests/test_ranking.py` (from this directory) and actual local RF/SAGE inference, label lookup and review persistence.
