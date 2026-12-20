@@ -1,0 +1,11 @@
+# User-approved deployment-only assets. Research data/checkpoints remain ignored elsewhere.
+!data/
+!data/demo_validation/
+!data/demo_validation/raw/
+!data/demo_validation/raw/*.csv
+!outputs/
+!outputs/demo-models/
+!outputs/demo-models/**/
+!outputs/demo-models/**/*.json
+!outputs/demo-models/**/*.pt
+!outputs/demo-models/**/*.joblib

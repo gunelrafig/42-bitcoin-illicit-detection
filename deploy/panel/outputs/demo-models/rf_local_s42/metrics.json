@@ -1,0 +1,192 @@
+{
+  "best_validation_illicit_f1": 0.9616368286445013,
+  "threshold": 0.56,
+  "train": {
+    "threshold": 0.56,
+    "n_labelled": 26381,
+    "n_illicit": 2871,
+    "random_precision": 0.10882832341457867,
+    "illicit_f1": 0.9998258749782344,
+    "illicit_precision": 0.9996518105849582,
+    "illicit_recall": 1.0,
+    "pr_auc": 1.0,
+    "brier": 0.0013173894090443882,
+    "ece": 0.010354800803608647,
+    "reliability": {
+      "n_bins": 10,
+      "count": [
+        22876,
+        443,
+        125,
+        41,
+        20,
+        5,
+        0,
+        0,
+        0,
+        2871
+      ],
+      "confidence": [
+        0.006575887392900857,
+        0.1439277652370203,
+        0.24678,
+        0.34603658536585363,
+        0.4518750000000001,
+        0.5375,
+        null,
+        null,
+        null,
+        0.9992267502612331
+      ],
+      "accuracy": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        null,
+        null,
+        null,
+        1.0
+      ]
+    },
+    "precision_at_50": 1.0,
+    "precision_at_100": 1.0,
+    "precision_at_200": 1.0,
+    "precision_at_500": 1.0
+  },
+  "validation": {
+    "threshold": 0.56,
+    "n_labelled": 3513,
+    "n_illicit": 591,
+    "random_precision": 0.1682322801024765,
+    "illicit_f1": 0.9616368286445013,
+    "illicit_precision": 0.9690721649484536,
+    "illicit_recall": 0.9543147208121827,
+    "pr_auc": 0.9885242973146567,
+    "brier": 0.014971713990890978,
+    "ece": 0.035486051807571875,
+    "reliability": {
+      "n_bins": 10,
+      "count": [
+        2589,
+        152,
+        100,
+        56,
+        24,
+        16,
+        23,
+        25,
+        125,
+        403
+      ],
+      "confidence": [
+        0.017694090382387024,
+        0.14980263157894735,
+        0.25897499999999996,
+        0.3457142857142857,
+        0.44708333333333333,
+        0.55234375,
+        0.6582608695652172,
+        0.7579999999999998,
+        0.8819,
+        0.9868362282878411
+      ],
+      "accuracy": [
+        0.001544998068752414,
+        0.019736842105263157,
+        0.07,
+        0.08928571428571429,
+        0.16666666666666666,
+        0.4375,
+        0.6086956521739131,
+        0.92,
+        0.976,
+        0.9975186104218362
+      ]
+    },
+    "precision_at_50": 1.0,
+    "precision_at_100": 1.0,
+    "precision_at_200": 1.0,
+    "precision_at_500": 0.996
+  },
+  "config": {
+    "model": "rf",
+    "features": "local",
+    "seed": 42,
+    "C": 1.0,
+    "n_estimators": 100,
+    "max_depth": null,
+    "class_weight": "balanced",
+    "data_root": "data/elliptic",
+    "split": "train:1-29;validation:30-34;test:35-49",
+    "preprocessing": "original dataset features",
+    "edges": "not used",
+    "edge_mode": "none",
+    "final_test": true,
+    "source_run": "/data/teams/team19/42-bitcoin-illicit-detection/runs/rf_local_s42",
+    "evaluation": "frozen checkpoint; no refitting"
+  },
+  "test": {
+    "threshold": 0.56,
+    "n_labelled": 16670,
+    "n_illicit": 1083,
+    "random_precision": 0.06496700659868027,
+    "illicit_f1": 0.7574718275355218,
+    "illicit_precision": 0.8068893528183716,
+    "illicit_recall": 0.7137580794090489,
+    "pr_auc": 0.7790975369023677,
+    "brier": 0.03419333645770846,
+    "ece": 0.05449295140971805,
+    "reliability": {
+      "n_bins": 10,
+      "count": [
+        12277,
+        1611,
+        926,
+        532,
+        285,
+        157,
+        81,
+        79,
+        85,
+        637
+      ],
+      "confidence": [
+        0.022599983709375257,
+        0.1492209807572936,
+        0.2493304535637149,
+        0.34889097744360903,
+        0.44873684210526316,
+        0.5530573248407642,
+        0.6533333333333334,
+        0.7567088607594937,
+        0.8567058823529413,
+        0.959478021978022
+      ],
+      "accuracy": [
+        0.01417284352854932,
+        0.035381750465549346,
+        0.032397408207343416,
+        0.03195488721804511,
+        0.07368421052631578,
+        0.12101910828025478,
+        0.19753086419753085,
+        0.620253164556962,
+        0.7764705882352941,
+        0.9952904238618524
+      ]
+    },
+    "precision_at_50": 1.0,
+    "precision_at_100": 1.0,
+    "precision_at_200": 1.0,
+    "precision_at_500": 0.998
+  },
+  "source_fingerprints": {
+    "config.json": "2f44006d70b49fc090a778e859309f2588aa32a2c5e897bc668b90efb570f1ae",
+    "metrics.json": "402587959e476f95d4ffec91cdae0c515b679dbce0931174e4b370d9068efadd",
+    "per_timestep.csv": "7a9c48dfb22d04caa50b6cc47dc0734f8f49867c8033db7da4f3bf10e4a5fa93",
+    "model.joblib": "e822f5aa8d95d0613782a7f512c771447ad971406117e7899c6f250ff296e262"
+  }
+}

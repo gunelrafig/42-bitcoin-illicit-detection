@@ -1,0 +1,17 @@
+{
+  "model": "rf",
+  "features": "local",
+  "seed": 42,
+  "C": 1.0,
+  "n_estimators": 100,
+  "max_depth": null,
+  "class_weight": "balanced",
+  "data_root": "data/elliptic",
+  "split": "train:1-29;validation:30-34;test:35-49",
+  "preprocessing": "original dataset features",
+  "edges": "not used",
+  "edge_mode": "none",
+  "final_test": true,
+  "source_run": "/data/teams/team19/42-bitcoin-illicit-detection/runs/rf_local_s42",
+  "evaluation": "frozen checkpoint; no refitting"
+}

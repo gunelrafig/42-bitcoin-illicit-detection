@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: team42-transaction-panel
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: gunel/public-panel
+    rootDir: deploy/panel
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeploy: false
+    healthCheckPath: /config
+    envVars:
+      - key: PORT
+        value: "7860"
