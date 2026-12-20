@@ -1,6 +1,7 @@
 """Executive-facing transaction analysis workspace backed by real checkpoints."""
 
 import argparse
+import os
 import html
 import sqlite3
 from datetime import datetime, timezone, timedelta
@@ -503,7 +504,7 @@ def main():
     parser.add_argument("--root",default="data/elliptic")
     parser.add_argument("--db",default="outputs/demo.sqlite")
     parser.add_argument("--host",default="127.0.0.1")
-    parser.add_argument("--port",type=int,default=7860)
+    parser.add_argument("--port",type=int,default=int(os.environ.get("PORT", "7860")))
     parser.add_argument("--share",action="store_true",help="Create a temporary public Gradio link")
     args = parser.parse_args()
     from app.service import DemoService
