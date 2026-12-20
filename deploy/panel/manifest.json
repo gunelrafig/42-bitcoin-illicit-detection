@@ -27,8 +27,8 @@
       "sha256": "1e8eac918189e31be411d45cbaf8a6e3c03ef334f18edca50d5867a685b97e70"
     },
     "app/main.py": {
-      "bytes": 28157,
-      "sha256": "e54d664cfd83412401e344f7ff083a3110d0ba11a12fa73b490e96ea41b40baf"
+      "bytes": 28180,
+      "sha256": "a643ae4986845829a9b6c756afee960887c7bc93d84f45771b62460f3711a9da"
     },
     "app/service.py": {
       "bytes": 19981,

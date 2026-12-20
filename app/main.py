@@ -384,7 +384,7 @@ def build_app(service=None):
         demo.load(refresh_ranking, inputs=[sort_model], outputs=[ranking, ranking_note, ledger], concurrency_limit=1)
         refresh_button.click(refresh_ranking, inputs=[sort_model], outputs=[ranking, ranking_note, ledger], concurrency_limit=1)
         sort_model.change(refresh_ranking, inputs=[sort_model], outputs=[ranking, ranking_note, ledger], concurrency_limit=1)
-        ranking.select(select_transaction, inputs=[ranking], outputs=outputs, concurrency_limit=1)
+        ranking.select(select_transaction, inputs=[ranking], outputs=outputs, concurrency_limit=1, scroll_to_output=True)
         analyze_button.click(analyze, inputs=[tx_id], outputs=outputs, concurrency_limit=1)
         reveal_button.click(reveal, inputs=[analyzed_id], outputs=[ground_truth])
         review_button.click(reviewed, inputs=[receipt_id], outputs=[review_note, ledger])
